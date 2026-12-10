@@ -1,0 +1,13 @@
+[package]
+name = "ll-mesh"
+description = "Height-field to watertight mesh builders for LayerLuminificator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ll-core.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

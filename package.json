@@ -1,0 +1,33 @@
+{
+  "name": "layerluminificator",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:wasm": "wasm-pack build crates/ll-wasm --target web --release --out-dir ../../packages/engine-wasm/pkg --out-name ll_wasm",
+    "build:wasm:dev": "wasm-pack build crates/ll-wasm --target web --dev --out-dir ../../packages/engine-wasm/pkg --out-name ll_wasm",
+    "dev": "pnpm --filter @ll/web dev",
+    "build": "pnpm build:wasm && pnpm --filter @ll/web build",
+    "preview": "pnpm --filter @ll/web preview",
+    "tauri": "pnpm --filter @ll/desktop-mobile tauri",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "pnpm -r --parallel test",
+    "test:rust": "cargo test --workspace",
+    "golden": "pnpm --filter @ll/llgen golden",
+    "golden:update": "pnpm --filter @ll/llgen golden --update",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "prettier": "^3.10.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

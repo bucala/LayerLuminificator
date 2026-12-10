@@ -1,0 +1,30 @@
+[package]
+name = "layerluminificator"
+version = "0.1.0"
+description = "Lithophane and chromaphane generator for 3D printing"
+authors = ["bucala"]
+license = "MIT"
+repository = "https://github.com/bucala/LayerLuminificator"
+edition = "2024"
+
+# Standalone workspace: the host is excluded from the engine workspace at the repo root.
+[workspace]
+
+[lib]
+# The `_lib` suffix avoids a name clash with the bin target on Windows (cargo#8519).
+name = "layerluminificator_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

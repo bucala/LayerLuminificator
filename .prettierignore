@@ -1,0 +1,12 @@
+target
+node_modules
+dist
+pkg
+coverage
+pnpm-lock.yaml
+apps/desktop-mobile/src-tauri/gen
+apps/desktop-mobile/src-tauri/icons
+*.md
+# Written by `pnpm golden:update` with JSON.stringify formatting
+fixtures/golden/expected
+.tmp-shots

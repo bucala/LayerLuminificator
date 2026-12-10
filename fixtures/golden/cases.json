@@ -1,0 +1,17 @@
+[
+  {
+    "name": "flat-tiny",
+    "kind": "testSheet",
+    "params": { "widthMm": 20, "heightMm": 10, "pitch": 0.5, "tMin": 0.8, "tMax": 3 }
+  },
+  {
+    "name": "flat-default",
+    "kind": "testSheet",
+    "params": { "widthMm": 100, "heightMm": 75, "pitch": 0.2, "tMin": 0.8, "tMax": 3 }
+  },
+  {
+    "name": "flat-fine",
+    "kind": "testSheet",
+    "params": { "widthMm": 30, "heightMm": 30, "pitch": 0.1, "tMin": 0.6, "tMax": 3.2 }
+  }
+]

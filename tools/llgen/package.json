@@ -1,0 +1,23 @@
+{
+  "name": "@ll/llgen",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Headless engine runner: golden mesh tests and benchmarks on the production WASM build.",
+  "scripts": {
+    "golden": "tsx src/cli.ts golden",
+    "bench": "tsx src/cli.ts bench",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@ll/engine-wasm": "workspace:*",
+    "@ll/engine-worker": "workspace:*",
+    "@ll/schemas": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
+  }
+}

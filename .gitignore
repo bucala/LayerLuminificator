@@ -155,3 +155,20 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Rust
+target/
+
+# Generated WebAssembly package
+packages/engine-wasm/pkg/
+
+# Vite / tooling
+.vite/
+*.tsbuildinfo
+dev-dist/
+
+# Tauri generated
+apps/desktop-mobile/src-tauri/gen/schemas/
+
+# Scratch screenshots
+.tmp-shots/

@@ -1,0 +1,17 @@
+{
+  "name": "@ll/engine-wasm",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Generated WebAssembly build of crates/ll-wasm. Run `pnpm build:wasm` at the repo root.",
+  "exports": {
+    ".": {
+      "types": "./pkg/ll_wasm.d.ts",
+      "default": "./pkg/ll_wasm.js"
+    },
+    "./ll_wasm_bg.wasm": "./pkg/ll_wasm_bg.wasm"
+  },
+  "files": [
+    "pkg"
+  ]
+}
