@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as ll from '@ll/engine-wasm';
+import { DEFAULT_LITHOPHANE, type LithophaneParams } from '@ll/schemas';
 import { createEngineCore, detectWasmSimd } from './core';
 
 const require = createRequire(import.meta.url);
@@ -10,26 +11,59 @@ beforeAll(() => {
   ll.initSync({ module: readFileSync(require.resolve('@ll/engine-wasm/ll_wasm_bg.wasm')) });
 });
 
+const small: LithophaneParams = { ...DEFAULT_LITHOPHANE, widthMm: 30, heightMm: 20, pitch: 0.25 };
+
 describe('createEngineCore', () => {
-  it('builds a watertight test sheet with the expected size', () => {
+  it('builds a watertight lithophane from the demo image', () => {
     const engine = createEngineCore(ll);
-    const r = engine.buildTestSheet(
-      { widthMm: 10, heightMm: 5, pitch: 0.5, tMin: 0.8, tMax: 3 },
-      { validate: true },
-    );
-    // 21 x 11 nodes: 2 faces of 2*20*10 triangles plus 4*(20+10) wall triangles.
-    expect(r.triangleCount).toBe(2 * 2 * 20 * 10 + 4 * 30);
+    const img = engine.demoImage(300, 200, 64);
+    expect(img.preview.width).toBe(64);
+    expect(img.preview.height).toBe(43);
+    const r = engine.buildLithophane(img.full, small, { validate: true });
+    expect(r.grid).toEqual({ width: 121, height: 81, pitch: 0.25 });
     expect(r.mesh.indices.length).toBe(r.triangleCount * 3);
-    expect(r.mesh.positions.length).toBe(2 * 21 * 11 * 3);
+    expect(r.mesh.thickness.length).toBe(r.mesh.positions.length / 3);
     expect(r.validation?.isWatertight).toBe(true);
     expect(r.validation?.genus).toBe(0);
+    // 3 mm border at 0.25 mm pitch leaves 121 - 2*12 columns of picture.
+    expect(r.processed.width).toBe(97);
+    expect(r.processed.data.length).toBe(r.processed.width * r.processed.height);
+  });
+
+  it('adds one genus per hanging hole and works for curved shapes', () => {
+    const engine = createEngineCore(ll);
+    const img = engine.demoImage(120, 80, 32);
+    const r = engine.buildLithophane(
+      img.full,
+      {
+        ...small,
+        shape: { kind: 'curved', arcDeg: 120 },
+        holes: { ...small.holes, count: 2, diameterMm: 3 },
+        base: { heightMm: 4, frontMm: 2, backMm: 2 },
+      },
+      { validate: true },
+    );
+    expect(r.validation?.isWatertight).toBe(true);
+    expect(r.validation?.genus).toBe(2);
   });
 
   it('rejects invalid parameters before calling the engine', () => {
     const engine = createEngineCore(ll);
-    expect(() =>
-      engine.buildTestSheet({ widthMm: 10, heightMm: 5, pitch: 0.5, tMin: 3, tMax: 1 }),
-    ).toThrow();
+    const img = engine.demoImage(16, 16, 8);
+    const mapping = { ...small.mapping, tMin: 3, tMax: 1 };
+    expect(() => engine.buildLithophane(img.full, { ...small, mapping })).toThrow();
+  });
+
+  it('converts RGBA to luminance and writes STL', () => {
+    const engine = createEngineCore(ll);
+    const img = engine.imageFromRgba(new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]), 2, 1);
+    expect(Array.from(img.data)).toEqual([0, 65535]);
+    const stl = engine.writeStl(
+      new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      new Uint32Array([0, 1, 2]),
+      'test',
+    );
+    expect(stl.length).toBe(84 + 50);
   });
 
   it('detects a broken mesh', () => {

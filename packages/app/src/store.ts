@@ -1,52 +1,93 @@
 import { create } from 'zustand';
 import {
-  DEFAULT_TEST_SHEET,
-  type BuildTimings,
+  DEFAULT_LITHOPHANE,
   type EngineDiagnostics,
-  type ManifoldSpikeResult,
-  type MeshPayload,
-  type TestSheetParams,
-  type ValidationReport,
+  type LithophaneParams,
+  type LithophaneResult,
+  type PreparedImage,
 } from '@ll/schemas';
 import type { RenderMode, ViewportStats } from '@ll/viewport';
+import { type Bounds, normalizeParams } from './derive';
 
-export interface BuildSummary {
-  triangleCount: number;
-  vertexCount: number;
-  timings: BuildTimings;
-  /** Request → mesh received on the UI thread, including worker transfer. */
+export interface LoadedImage {
+  /** Increments per import; part of the build cache key. */
+  id: number;
+  name: string;
+  prepared: PreparedImage;
+  isDemo: boolean;
+}
+
+export interface TierResult {
+  result: LithophaneResult;
+  /** Parameters + image the mesh was built from. */
+  key: string;
+  params: LithophaneParams;
+  /** Request → mesh on the UI thread, including worker transfer. */
   roundTripMs: number;
-  validation: ValidationReport | null;
+  bounds: Bounds;
+}
+
+export interface LightSettings {
+  cct: number;
+  intensity: number;
 }
 
 export interface AppState {
-  params: TestSheetParams;
-  validate: boolean;
-  status: 'idle' | 'building' | 'error';
+  image: LoadedImage | null;
+  params: LithophaneParams;
+  /** Derive the sheet height from the crop so the picture is never stretched. */
+  autoHeight: boolean;
+  /** Build the full-resolution mesh automatically once edits settle. */
+  autoRefine: boolean;
+  preview: TierResult | null;
+  final: TierResult | null;
+  previewBusy: boolean;
+  finalBusy: boolean;
+  exporting: boolean;
+  importing: boolean;
   error: string | null;
-  mesh: MeshPayload | null;
-  summary: BuildSummary | null;
+  notice: string | null;
   renderMode: RenderMode;
+  light: LightSettings;
   viewportStats: ViewportStats | null;
   diagnostics: EngineDiagnostics | null;
-  spike: ManifoldSpikeResult | null;
-  spikeRunning: boolean;
   set: (patch: Partial<AppState>) => void;
-  setParam: <K extends keyof TestSheetParams>(key: K, value: TestSheetParams[K]) => void;
+  /** Applies a parameter edit and re-derives dependent values. */
+  update: (recipe: (p: LithophaneParams) => LithophaneParams) => void;
+  setAutoHeight: (on: boolean) => void;
 }
 
-export const useAppStore = create<AppState>((set) => ({
-  params: DEFAULT_TEST_SHEET,
-  validate: true,
-  status: 'idle',
+const imageSize = (img: LoadedImage | null) =>
+  img ? { width: img.prepared.preview.width, height: img.prepared.preview.height } : null;
+
+export const useAppStore = create<AppState>((set, get) => ({
+  image: null,
+  params: DEFAULT_LITHOPHANE,
+  autoHeight: true,
+  autoRefine: true,
+  preview: null,
+  final: null,
+  previewBusy: false,
+  finalBusy: false,
+  exporting: false,
+  importing: false,
   error: null,
-  mesh: null,
-  summary: null,
-  renderMode: 'shaded',
+  notice: null,
+  renderMode: 'backlight',
+  light: { cct: 2700, intensity: 1.4 },
   viewportStats: null,
   diagnostics: null,
-  spike: null,
-  spikeRunning: false,
   set: (patch) => set(patch),
-  setParam: (key, value) => set((s) => ({ params: { ...s.params, [key]: value } })),
+  update: (recipe) => {
+    const s = get();
+    set({ params: normalizeParams(recipe(s.params), imageSize(s.image), s.autoHeight) });
+  },
+  setAutoHeight: (on) => {
+    const s = get();
+    set({ autoHeight: on, params: normalizeParams(s.params, imageSize(s.image), on) });
+  },
 }));
+
+export function buildKey(s: Pick<AppState, 'image' | 'params'>): string {
+  return `${s.image?.id ?? 0}:${JSON.stringify(s.params)}`;
+}

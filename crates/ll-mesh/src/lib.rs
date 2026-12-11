@@ -1,9 +1,16 @@
 //! Mesh builders that turn thickness height fields into closed solids.
 //!
-//! Phase 0 ships a straightforward flat-sheet builder (full-resolution relief
-//! and back faces). Later phases add the generic `Surface` sheet builder,
-//! coarse back faces, masks and per-shape generators.
+//! [`build_sheet`] is the shared builder for every relief shape: a full
+//! resolution relief layer, a coarse constrained-Delaunay back layer, walls
+//! that reuse the boundary vertices of both, and optional through-holes. The
+//! shape itself comes from a [`Surface`] that maps unrolled sheet coordinates
+//! into world space.
 
-mod flat;
+mod sheet;
+mod surface;
 
-pub use flat::{FlatSheetError, flat_sheet, flat_sheet_triangle_count};
+pub use sheet::{
+    Hole, HolePatch, MAX_TRIANGLES, SheetError, SheetInput, build_sheet, hole_patch,
+    relief_triangle_count,
+};
+pub use surface::{ArcSurface, FlatSurface, Surface};

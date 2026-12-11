@@ -84,6 +84,19 @@ impl Mesh {
             .sum()
     }
 
+    /// Translates so the bounding box is centred on X and Y with its lowest point at Z = 0.
+    pub fn center_on_bed(&mut self) {
+        let Some((min, max)) = self.bounds() else {
+            return;
+        };
+        let shift = [-(min.x + max.x) * 0.5, -(min.y + max.y) * 0.5, -min.z];
+        for p in self.positions.chunks_exact_mut(3) {
+            for a in 0..3 {
+                p[a] = (p[a] as f64 + shift[a]) as f32;
+            }
+        }
+    }
+
     /// Closed axis-aligned box. Used by tests and as a building block for simple parts.
     pub fn cuboid(min: [f32; 3], max: [f32; 3]) -> Self {
         let mut m = Mesh::with_capacity(8, 12);

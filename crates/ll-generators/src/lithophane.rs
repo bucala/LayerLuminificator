@@ -1,0 +1,437 @@
+use ll_core::Mesh;
+use ll_image::{ImageAdjust, LumaImage, ThicknessMapping, gaussian_blur, sample_grid, tone_grid};
+use ll_mesh::{ArcSurface, FlatSurface, Hole, SheetError, SheetInput, build_sheet, hole_patch};
+use serde::Deserialize;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Orientation {
+    /// Standing in the XZ plane, the recommended print orientation.
+    #[default]
+    Upright,
+    /// Lying on the bed, relief facing up.
+    Lying,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Shape {
+    Flat {
+        #[serde(default)]
+        orientation: Orientation,
+    },
+    /// Cylindrical arc, relief on the convex side. `width_mm` is the arc length.
+    Curved { arc_deg: f64 },
+}
+
+/// Constant-thickness frame around the picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Border {
+    pub width_mm: f64,
+    /// Defaults to the maximum relief thickness.
+    pub thickness_mm: Option<f64>,
+}
+
+/// Hanging holes along the top edge, each with a flat reinforcing pad.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Holes {
+    pub count: u8,
+    pub diameter_mm: f64,
+    /// Distance from the top edge to the hole centre.
+    pub offset_mm: f64,
+    /// Width of the flat ring around each hole.
+    pub pad_mm: f64,
+}
+
+impl Default for Holes {
+    fn default() -> Self {
+        Self {
+            count: 0,
+            diameter_mm: 4.0,
+            offset_mm: 5.0,
+            pad_mm: 2.0,
+        }
+    }
+}
+
+/// Foot along the bottom edge so the print stands on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Base {
+    pub height_mm: f64,
+    /// Extra depth on the viewer side, beyond the frame thickness.
+    pub front_mm: f64,
+    /// Extra depth behind the back surface.
+    pub back_mm: f64,
+}
+
+impl Default for Base {
+    fn default() -> Self {
+        Self {
+            height_mm: 0.0,
+            front_mm: 3.0,
+            back_mm: 3.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LithophaneParams {
+    pub shape: Shape,
+    pub width_mm: f64,
+    pub height_mm: f64,
+    /// Node spacing in mm (print resolution).
+    pub pitch: f64,
+    #[serde(default)]
+    pub image: ImageAdjust,
+    pub mapping: ThicknessMapping,
+    #[serde(default)]
+    pub border: Border,
+    #[serde(default)]
+    pub holes: Holes,
+    #[serde(default)]
+    pub base: Base,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum GenerateError {
+    InvalidParameter(String),
+    Sheet(SheetError),
+}
+
+impl std::fmt::Display for GenerateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidParameter(m) => f.write_str(m),
+            Self::Sheet(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for GenerateError {}
+
+impl From<SheetError> for GenerateError {
+    fn from(e: SheetError) -> Self {
+        Self::Sheet(e)
+    }
+}
+
+fn invalid(msg: impl Into<String>) -> GenerateError {
+    GenerateError::InvalidParameter(msg.into())
+}
+
+/// Node count along a length.
+pub fn grid_size(length_mm: f64, pitch: f64) -> usize {
+    ((length_mm / pitch).round() as usize).max(1) + 1
+}
+
+/// Relief field plus everything the sheet builder needs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fields {
+    pub width: usize,
+    pub height: usize,
+    pub pitch: f64,
+    pub top: Vec<f32>,
+    pub back_rows: Vec<f32>,
+    pub holes: Vec<Hole>,
+    /// Toned picture (perceptual grey, 0 = black) over the image region,
+    /// row 0 = bottom. Drives the editor preview.
+    pub processed: Vec<u8>,
+    pub processed_width: usize,
+    pub processed_height: usize,
+}
+
+const MAX_ARC_DEG: f64 = 180.0;
+const BACK_CELL_MM: f64 = 5.0;
+
+fn validate(p: &LithophaneParams) -> Result<(), GenerateError> {
+    let finite_pos = |v: f64| v.is_finite() && v > 0.0;
+    if !(finite_pos(p.width_mm) && finite_pos(p.height_mm)) {
+        return Err(invalid("width and height must be positive"));
+    }
+    if !(p.pitch.is_finite() && (0.05..=2.0).contains(&p.pitch)) {
+        return Err(invalid("pitch must be between 0.05 and 2 mm"));
+    }
+    if !p.mapping.is_valid() {
+        return Err(invalid("thickness range must satisfy 0 < min < max"));
+    }
+    if p.border.width_mm < 0.0 || p.base.height_mm < 0.0 {
+        return Err(invalid("border and base sizes cannot be negative"));
+    }
+    if p.base.front_mm < 0.0 || p.base.back_mm < 0.0 {
+        return Err(invalid("base depth cannot be negative"));
+    }
+    if let Some(t) = p.border.thickness_mm
+        && !finite_pos(t)
+    {
+        return Err(invalid("border thickness must be positive"));
+    }
+    if p.holes.count > 2 {
+        return Err(invalid("at most two hanging holes are supported"));
+    }
+    if p.holes.count > 0 && !(finite_pos(p.holes.diameter_mm) && p.holes.pad_mm >= 0.0) {
+        return Err(invalid("hole diameter must be positive"));
+    }
+    if let Shape::Curved { arc_deg } = p.shape
+        && !(arc_deg.is_finite() && (5.0..=MAX_ARC_DEG).contains(&arc_deg))
+    {
+        return Err(invalid(format!(
+            "arc angle must be between 5 and {MAX_ARC_DEG} degrees"
+        )));
+    }
+    Ok(())
+}
+
+fn frame_thickness(p: &LithophaneParams) -> f32 {
+    p.border.thickness_mm.unwrap_or(p.mapping.t_max) as f32
+}
+
+/// Builds the relief field. Separate from [`build_mesh`] so callers can time
+/// (and later cache) the image stage on its own.
+pub fn prepare_fields(img: &LumaImage, p: &LithophaneParams) -> Result<Fields, GenerateError> {
+    validate(p)?;
+    let (w, h) = (
+        grid_size(p.width_mm, p.pitch),
+        grid_size(p.height_mm, p.pitch),
+    );
+    let nodes = |mm: f64| (mm / p.pitch).round() as usize;
+    let border = nodes(p.border.width_mm);
+    let base_rows = if p.base.height_mm > 0.0 {
+        nodes(p.base.height_mm).max(1)
+    } else {
+        0
+    };
+    let (i0, i1) = (border, w.saturating_sub(1 + border));
+    let (j0, j1) = (border.max(base_rows), h.saturating_sub(1 + border));
+    if i1 < i0 + 1 || j1 < j0 + 1 {
+        return Err(invalid("border or base leaves no room for the picture"));
+    }
+    let (iw, ih) = (i1 - i0 + 1, j1 - j0 + 1);
+
+    let mut grey = sample_grid(img, &p.image, iw, ih);
+    tone_grid(&mut grey, &p.image);
+    gaussian_blur(&mut grey, iw, ih, p.image.smoothing_mm / p.pitch);
+    let processed: Vec<u8> = grey.iter().map(|&g| (g * 255.0).round() as u8).collect();
+    p.mapping.map_in_place(&mut grey);
+
+    let frame = frame_thickness(p);
+    let mut top = vec![frame; w * h];
+    for j in 0..ih {
+        let row = (j0 + j) * w + i0;
+        top[row..row + iw].copy_from_slice(&grey[j * iw..(j + 1) * iw]);
+    }
+    let mut back_rows = vec![0f32; h];
+    let base_top = frame + p.base.front_mm as f32;
+    for j in 0..base_rows.min(h) {
+        top[j * w..(j + 1) * w].fill(base_top);
+        back_rows[j] = -(p.base.back_mm as f32);
+    }
+
+    let holes = hanging_holes(p, w, h);
+    for (k, hole) in holes.iter().enumerate() {
+        let patch = hole_patch(hole, p.pitch, w, h)
+            .ok_or_else(|| invalid(format!("hole {} does not fit inside the sheet", k + 1)))?;
+        if patch.j0 < base_rows {
+            return Err(invalid("hanging holes overlap the base"));
+        }
+        let [cx, cy] = hole.center;
+        let pad = hole.radius + p.holes.pad_mm;
+        for j in 0..h {
+            for i in 0..w {
+                let (dx, dy) = (i as f64 * p.pitch - cx, j as f64 * p.pitch - cy);
+                if patch.contains_node(i, j) || dx * dx + dy * dy <= pad * pad {
+                    top[j * w + i] = frame;
+                }
+            }
+        }
+    }
+
+    Ok(Fields {
+        width: w,
+        height: h,
+        pitch: p.pitch,
+        top,
+        back_rows,
+        holes,
+        processed,
+        processed_width: iw,
+        processed_height: ih,
+    })
+}
+
+fn hanging_holes(p: &LithophaneParams, w: usize, h: usize) -> Vec<Hole> {
+    let (width, height) = ((w - 1) as f64 * p.pitch, (h - 1) as f64 * p.pitch);
+    let radius = p.holes.diameter_mm * 0.5;
+    let y = height - p.holes.offset_mm;
+    let xs: &[f64] = match p.holes.count {
+        1 => &[0.5],
+        2 => &[0.2, 0.8],
+        _ => &[],
+    };
+    xs.iter()
+        .map(|&fx| Hole {
+            center: [width * fx, y],
+            radius,
+        })
+        .collect()
+}
+
+/// Meshes prepared fields with the shape's surface and centres the result on
+/// the bed (XY centred, lowest point at Z = 0).
+pub fn build_mesh(fields: &Fields, p: &LithophaneParams) -> Result<Mesh, GenerateError> {
+    let input = SheetInput {
+        width: fields.width,
+        height: fields.height,
+        pitch: fields.pitch,
+        top: &fields.top,
+        back_rows: &fields.back_rows,
+        holes: &fields.holes,
+        back_cell_mm: BACK_CELL_MM,
+    };
+    let mut mesh = match p.shape {
+        Shape::Flat { orientation } => build_sheet(
+            &input,
+            &FlatSurface {
+                upright: orientation == Orientation::Upright,
+            },
+        )?,
+        Shape::Curved { arc_deg } => {
+            let width = (fields.width - 1) as f64 * fields.pitch;
+            let radius = width / arc_deg.to_radians();
+            let deepest_back = fields.back_rows.iter().fold(0f32, |m, &b| m.min(b));
+            if radius + (deepest_back as f64) < 1.0 {
+                return Err(invalid("arc radius is too small for the base depth"));
+            }
+            build_sheet(&input, &ArcSurface { radius, width })?
+        }
+    };
+    mesh.center_on_bed();
+    Ok(mesh)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::demo_image;
+    use ll_core::validate;
+
+    fn params(json: &str) -> LithophaneParams {
+        serde_json::from_str(json).unwrap()
+    }
+
+    const BASE_JSON: &str = r#"{
+        "shape": { "kind": "flat" },
+        "widthMm": 40, "heightMm": 30, "pitch": 0.25,
+        "mapping": { "mode": "beerLambert", "tMin": 0.8, "tMax": 3.0, "tdMm": 3.0 }
+    }"#;
+
+    fn with(extra: &str) -> LithophaneParams {
+        let mut v: serde_json::Value = serde_json::from_str(BASE_JSON).unwrap();
+        let e: serde_json::Value = serde_json::from_str(extra).unwrap();
+        for (k, val) in e.as_object().unwrap() {
+            v[k] = val.clone();
+        }
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn generate(p: &LithophaneParams) -> (Fields, Mesh) {
+        let img = demo_image(320, 240);
+        let f = prepare_fields(&img, p).unwrap();
+        let m = build_mesh(&f, p).unwrap();
+        (f, m)
+    }
+
+    #[test]
+    fn parses_defaults() {
+        let p = params(BASE_JSON);
+        assert_eq!(
+            p.shape,
+            Shape::Flat {
+                orientation: Orientation::Upright
+            }
+        );
+        assert_eq!(p.holes.count, 0);
+        assert_eq!(p.image.contrast, 1.0);
+    }
+
+    #[test]
+    fn flat_upright_stands_on_bed() {
+        let p = params(BASE_JSON);
+        let (f, m) = generate(&p);
+        assert_eq!((f.width, f.height), (161, 121));
+        let r = validate(&m);
+        assert!(r.is_watertight, "{r:?}");
+        let (min, max) = m.bounds().unwrap();
+        assert!(min.z.abs() < 1e-6 && (max.z - 30.0).abs() < 1e-4);
+        assert!((max.x - min.x - 40.0).abs() < 1e-4);
+        assert!(max.y - min.y <= 3.0 + 1e-4 && max.y - min.y >= 2.0);
+    }
+
+    #[test]
+    fn frame_holes_and_base() {
+        let p = with(
+            r#"{
+            "border": { "widthMm": 3 },
+            "holes": { "count": 2, "diameterMm": 3, "offsetMm": 4, "padMm": 1.5 },
+            "base": { "heightMm": 4, "frontMm": 3, "backMm": 3 }
+        }"#,
+        );
+        let (f, m) = generate(&p);
+        let r = validate(&m);
+        assert!(r.is_watertight, "{r:?}");
+        assert_eq!(r.genus, Some(2));
+        // Base adds depth on both sides: 3 (frame) + 3 front + 3 back.
+        let (min, max) = m.bounds().unwrap();
+        assert!((max.y - min.y - 9.0).abs() < 1e-3, "{min:?} {max:?}");
+        // Picture region excludes border and base rows.
+        assert_eq!(f.processed_width, f.width - 2 * 12);
+        assert_eq!(f.processed_height, f.height - 16 - 12);
+    }
+
+    #[test]
+    fn curved_is_watertight_and_symmetric() {
+        let p =
+            with(r#"{ "shape": { "kind": "curved", "arcDeg": 120 }, "holes": { "count": 1 } }"#);
+        let (_, m) = generate(&p);
+        let r = validate(&m);
+        assert!(r.is_watertight, "{r:?}");
+        assert_eq!(r.genus, Some(1));
+        let (min, max) = m.bounds().unwrap();
+        assert!((min.x + max.x).abs() < 1e-3, "centred on X");
+        // Chord of a 120° arc with arc length 40 mm: 2R sin(60°), R = 40 / (2π/3).
+        let radius = 40.0 / (120f64.to_radians());
+        assert!(max.x - min.x > 2.0 * radius * 60f64.to_radians().sin());
+    }
+
+    #[test]
+    fn rejects_bad_parameters() {
+        let img = demo_image(64, 48);
+        for extra in [
+            r#"{ "pitch": 0.01 }"#,
+            r#"{ "border": { "widthMm": 25 } }"#,
+            r#"{ "shape": { "kind": "curved", "arcDeg": 270 } }"#,
+            r#"{ "holes": { "count": 3 } }"#,
+            r#"{ "holes": { "count": 1, "diameterMm": 4, "offsetMm": 0.5 } }"#,
+        ] {
+            let p = with(extra);
+            assert!(prepare_fields(&img, &p).is_err(), "{extra} should fail");
+        }
+    }
+
+    #[test]
+    fn darker_pixels_are_thicker() {
+        let p = params(BASE_JSON);
+        let img = LumaImage::new(2, 1, vec![0, 65535]).unwrap();
+        let f = prepare_fields(&img, &p).unwrap();
+        let mid = f.height / 2 * f.width;
+        assert!(f.top[mid + 2] > 2.9, "left (black) is thick");
+        assert!(f.top[mid + f.width - 3] < 0.9, "right (white) is thin");
+    }
+}

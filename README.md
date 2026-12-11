@@ -4,8 +4,9 @@ Offline, cross-platform app for turning 2D images into watertight, 3D-printable 
 
 - Architecture and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Phase 0 spike results: [docs/phase0-spikes.md](docs/phase0-spikes.md)
+- Phase 1 implementation notes: [docs/phase1-notes.md](docs/phase1-notes.md)
 
-**Status:** Phase 0 (foundations). The app currently generates a synthetic flat test sheet to exercise the engine, worker pool, validator and viewport. Real image import and STL export arrive in Phase 1.
+**Status:** Phase 1 (MVP). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, smoothing), and generates watertight flat or curved lithophanes with frame, hanging holes and stand base. Live coarse preview plus automatic full-resolution refine, backlit/thickness/wireframe previews, binary STL export with slicer hints.
 
 ## Repository layout
 
@@ -14,8 +15,8 @@ apps/
   web/                 Web / PWA host (Vite + vite-plugin-pwa)
   desktop-mobile/      Tauri v2 host (Windows, Linux, Android); Rust shell in src-tauri/
 packages/
-  app/                 React UI shared by both hosts
-  viewport/            Three.js / react-three-fiber viewport (shaded, wireframe, thickness heatmap)
+  app/                 React UI shared by both hosts (image editor, shape panels, build pipeline)
+  viewport/            Three.js / react-three-fiber viewport (backlit, shaded, thickness, wireframe)
   engine-client/       Worker pool, cancellation, typed engine client (UI thread)
   engine-worker/       Worker entry + environment-agnostic engine core + Manifold spike
   engine-wasm/         Generated WASM package (output of `pnpm build:wasm`, not committed)
@@ -23,7 +24,10 @@ packages/
   schemas/             Zod schemas and shared TS types
 crates/
   ll-core/             Mesh, HeightField, manifold/watertight validator
-  ll-mesh/             Height field → closed solid builders
+  ll-image/            Luminance extraction, resampling, tone edits, thickness mapping
+  ll-mesh/             Height field → closed solid builder (relief, coarse back, walls, holes)
+  ll-generators/       Flat and curved lithophane generators (frame, holes, base)
+  ll-export/           Binary STL writer
   ll-wasm/             wasm-bindgen facade (the only crate that knows about JS)
 tools/llgen/           Headless runner: golden mesh tests and benchmarks on the production WASM
 fixtures/golden/       Golden test cases and expected mesh hashes

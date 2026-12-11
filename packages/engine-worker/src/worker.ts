@@ -2,7 +2,7 @@
 import * as Comlink from 'comlink';
 import init, * as ll from '@ll/engine-wasm';
 import manifoldWasmUrl from 'manifold-3d/manifold.wasm?url';
-import type { EngineApi } from '@ll/schemas';
+import type { EngineApi, LithophaneResult, PreparedImage } from '@ll/schemas';
 import { createEngineCore, detectWasmSimd } from './core';
 import { runManifoldSpike } from './manifold';
 
@@ -12,6 +12,48 @@ const loadManifold = async () => {
   const { default: Module } = await import('manifold-3d');
   return Module({ locateFile: () => manifoldWasmUrl });
 };
+
+const transferImage = (img: PreparedImage) =>
+  Comlink.transfer(img, [img.full.data.buffer, img.preview.data.buffer]);
+
+const transferResult = (r: LithophaneResult) => {
+  const { positions, indices, thickness } = r.mesh;
+  return Comlink.transfer(r, [
+    positions.buffer,
+    indices.buffer,
+    thickness.buffer,
+    r.processed.data.buffer,
+  ]);
+};
+
+async function decode(bytes: Uint8Array, maxSide: number) {
+  const blob = new Blob([bytes as Uint8Array<ArrayBuffer>]);
+  let bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  const { width: sourceWidth, height: sourceHeight } = bitmap;
+  const scale = Math.min(1, maxSide / Math.max(sourceWidth, sourceHeight));
+  if (scale < 1) {
+    const resized = await createImageBitmap(bitmap, {
+      resizeWidth: Math.max(1, Math.round(sourceWidth * scale)),
+      resizeHeight: Math.max(1, Math.round(sourceHeight * scale)),
+      resizeQuality: 'high',
+    });
+    bitmap.close();
+    bitmap = resized;
+  }
+  const { width, height } = bitmap;
+  const ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('2D canvas is not available in this worker');
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const rgba = ctx.getImageData(0, 0, width, height).data;
+  return {
+    sourceWidth,
+    sourceHeight,
+    width,
+    height,
+    rgba: new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength),
+  };
+}
 
 const api: EngineApi = {
   async diagnostics() {
@@ -24,11 +66,24 @@ const api: EngineApi = {
       wasmSimd: detectWasmSimd(),
     };
   },
-  async buildTestSheet(params, options) {
+  async prepareImage(bytes, maxSide, previewSide) {
     const engine = await ready;
-    const result = engine.buildTestSheet(params, options);
-    const { positions, indices, thickness } = result.mesh;
-    return Comlink.transfer(result, [positions.buffer, indices.buffer, thickness.buffer]);
+    const d = await decode(bytes, maxSide);
+    const full = engine.imageFromRgba(d.rgba, d.width, d.height);
+    return transferImage(engine.prepare(full, d.sourceWidth, d.sourceHeight, previewSide));
+  },
+  async demoImage(width, height, previewSide) {
+    const engine = await ready;
+    return transferImage(engine.demoImage(width, height, previewSide));
+  },
+  async buildLithophane(image, params, options) {
+    const engine = await ready;
+    return transferResult(engine.buildLithophane(image, params, options));
+  },
+  async writeStl(positions, indices, header) {
+    const engine = await ready;
+    const bytes = engine.writeStl(positions, indices, header);
+    return Comlink.transfer(bytes, [bytes.buffer]);
   },
   async manifoldSpike() {
     return runManifoldSpike(await ready, loadManifold);

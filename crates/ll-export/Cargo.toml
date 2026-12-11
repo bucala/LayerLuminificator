@@ -1,0 +1,9 @@
+[package]
+name = "ll-export"
+description = "Mesh file writers (STL, 3MF) for LayerLuminificator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

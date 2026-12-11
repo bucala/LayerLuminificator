@@ -31,10 +31,11 @@ export function createWebPlatform(): PlatformAdapter {
     },
 
     async saveFile(bytes, suggestedName, filter): Promise<SaveResult> {
-      const picker = (window as WindowWithPicker).showSaveFilePicker;
-      if (picker) {
+      const w = window as WindowWithPicker;
+      if (w.showSaveFilePicker) {
         try {
-          const handle = await picker({
+          // Called as a Window method: unbound calls throw "Illegal invocation".
+          const handle = await w.showSaveFilePicker({
             suggestedName,
             types: [
               {

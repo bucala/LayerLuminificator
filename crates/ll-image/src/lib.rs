@@ -1,0 +1,20 @@
+//! Image preprocessing for lithophanes: luminance extraction, geometric edits,
+//! resampling onto the print grid, tone adjustments, smoothing and the
+//! luminance → thickness mapping.
+//!
+//! Luminance is stored as linear-light `Y` scaled to `u16`. Tone controls work
+//! on the perceptual (sRGB-encoded) value so that "contrast" pivots around a
+//! visually middle grey, while the Beer-Lambert mapping targets transmittance
+//! proportional to linear luminance.
+
+mod adjust;
+mod blur;
+mod color;
+mod luma;
+mod mapping;
+
+pub use adjust::{CropRect, ImageAdjust, sample_grid, tone_grid};
+pub use blur::gaussian_blur;
+pub use color::{linear_to_srgb, srgb_to_linear};
+pub use luma::{LumaImage, luminance_from_rgba};
+pub use mapping::{MappingMode, ThicknessMapping};

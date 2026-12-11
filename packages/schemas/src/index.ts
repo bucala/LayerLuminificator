@@ -1,25 +1,142 @@
 import { z } from 'zod';
 
-/** Parameters for the synthetic flat test sheet used by Phase 0 spikes and golden tests. */
-export const TestSheetParamsSchema = z
+/** Crop rectangle in normalised coordinates of the rotated canvas. */
+export const CropRectSchema = z
   .object({
-    widthMm: z.number().positive().max(1000),
-    heightMm: z.number().positive().max(1000),
-    pitch: z.number().min(0.05).max(2),
-    tMin: z.number().positive(),
-    tMax: z.number().positive(),
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    w: z.number().gt(0).max(1),
+    h: z.number().gt(0).max(1),
   })
-  .refine((p) => p.tMax > p.tMin, { message: 'tMax must be greater than tMin', path: ['tMax'] });
+  .refine((c) => c.x + c.w <= 1 + 1e-9 && c.y + c.h <= 1 + 1e-9, {
+    message: 'crop must stay inside the picture',
+  });
+export type CropRect = z.infer<typeof CropRectSchema>;
 
-export type TestSheetParams = z.infer<typeof TestSheetParamsSchema>;
+/** Mirrors `ll_image::ImageAdjust`. */
+export const ImageAdjustSchema = z.object({
+  crop: CropRectSchema,
+  /** Clockwise quarter turns. */
+  rotateQuarter: z.number().int().min(0).max(3),
+  /** Additional clockwise rotation in degrees. */
+  rotateDeg: z.number().min(-45).max(45),
+  mirror: z.boolean(),
+  invert: z.boolean(),
+  brightness: z.number().min(-1).max(1),
+  contrast: z.number().min(0).max(4),
+  gamma: z.number().min(0.1).max(5),
+  smoothingMm: z.number().min(0).max(3),
+});
+export type ImageAdjust = z.infer<typeof ImageAdjustSchema>;
 
-export const DEFAULT_TEST_SHEET: TestSheetParams = {
-  widthMm: 100,
-  heightMm: 75,
-  pitch: 0.2,
-  tMin: 0.8,
-  tMax: 3.0,
+/** Mirrors `ll_image::ThicknessMapping`. */
+export const ThicknessMappingSchema = z
+  .object({
+    mode: z.enum(['linear', 'beerLambert']),
+    tMin: z.number().min(0.2).max(10),
+    tMax: z.number().min(0.3).max(20),
+    /** Transmission distance: thickness at which 1% of the light passes. */
+    tdMm: z.number().min(0.1).max(50),
+  })
+  .refine((m) => m.tMax > m.tMin, {
+    message: 'maximum thickness must exceed minimum',
+    path: ['tMax'],
+  });
+export type ThicknessMapping = z.infer<typeof ThicknessMappingSchema>;
+
+export const ShapeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('flat'), orientation: z.enum(['upright', 'lying']) }),
+  z.object({ kind: z.literal('curved'), arcDeg: z.number().min(5).max(180) }),
+]);
+export type Shape = z.infer<typeof ShapeSchema>;
+export type ShapeKind = Shape['kind'];
+
+export const BorderSchema = z.object({
+  widthMm: z.number().min(0).max(50),
+  /** `null` uses the maximum relief thickness. */
+  thicknessMm: z.number().min(0.2).max(20).nullable(),
+});
+
+export const HolesSchema = z.object({
+  count: z.number().int().min(0).max(2),
+  diameterMm: z.number().min(1).max(20),
+  offsetMm: z.number().min(1).max(50),
+  padMm: z.number().min(0).max(10),
+});
+
+export const BaseSchema = z.object({
+  heightMm: z.number().min(0).max(50),
+  frontMm: z.number().min(0).max(30),
+  backMm: z.number().min(0).max(30),
+});
+
+/** Mirrors `ll_generators::LithophaneParams`. */
+export const LithophaneParamsSchema = z.object({
+  shape: ShapeSchema,
+  widthMm: z.number().min(5).max(500),
+  heightMm: z.number().min(5).max(500),
+  /** Node spacing (print resolution) in mm. */
+  pitch: z.number().min(0.05).max(2),
+  image: ImageAdjustSchema,
+  mapping: ThicknessMappingSchema,
+  border: BorderSchema,
+  holes: HolesSchema,
+  base: BaseSchema,
+});
+export type LithophaneParams = z.infer<typeof LithophaneParamsSchema>;
+
+export const DEFAULT_IMAGE_ADJUST: ImageAdjust = {
+  crop: { x: 0, y: 0, w: 1, h: 1 },
+  rotateQuarter: 0,
+  rotateDeg: 0,
+  mirror: false,
+  invert: false,
+  brightness: 0,
+  contrast: 1,
+  gamma: 1,
+  smoothingMm: 0.1,
 };
+
+export const DEFAULT_LITHOPHANE: LithophaneParams = {
+  shape: { kind: 'flat', orientation: 'upright' },
+  widthMm: 120,
+  heightMm: 80,
+  pitch: 0.15,
+  image: DEFAULT_IMAGE_ADJUST,
+  mapping: { mode: 'beerLambert', tMin: 0.8, tMax: 3.0, tdMm: 3.0 },
+  border: { widthMm: 3, thicknessMm: null },
+  holes: { count: 0, diameterMm: 4, offsetMm: 5, padMm: 2 },
+  base: { heightMm: 0, frontMm: 3, backMm: 3 },
+};
+
+/** Grid nodes along a length; must match `ll_generators::grid_size`. */
+export function gridSize(lengthMm: number, pitch: number): number {
+  return Math.max(1, Math.round(lengthMm / pitch)) + 1;
+}
+
+/** Relief triangles dominate the total; walls, back and holes add a few thousand. */
+export function estimateTriangles(p: Pick<LithophaneParams, 'widthMm' | 'heightMm' | 'pitch'>) {
+  const w = gridSize(p.widthMm, p.pitch);
+  const h = gridSize(p.heightMm, p.pitch);
+  return 2 * (w - 1) * (h - 1) + 4 * (w + h);
+}
+
+/** Single-channel linear-light luminance image, `Y · 65535`, row 0 at the top. */
+export interface LumaImageData {
+  width: number;
+  height: number;
+  data: Uint16Array;
+}
+
+export interface PreparedImage {
+  /** Working copy used for final meshes (long side capped). */
+  full: LumaImageData;
+  /** Small copy for live previews and the crop editor. */
+  preview: LumaImageData;
+  /** Size of the decoded original before any cap. */
+  sourceWidth: number;
+  sourceHeight: number;
+}
 
 /** Mirrors `ll_core::ValidationReport` (serialised in camelCase). */
 export const ValidationReportSchema = z.object({
@@ -47,19 +164,29 @@ export interface MeshPayload {
   positions: Float32Array;
   /** Three per triangle, CCW seen from outside. */
   indices: Uint32Array;
-  /** Per-vertex thickness in mm. */
+  /** Per-vertex material thickness in mm. */
   thickness: Float32Array;
 }
 
 export interface BuildTimings {
+  imageMs: number;
   meshMs: number;
   copyMs: number;
   validateMs: number;
 }
 
-export interface BuildResult {
+/** Toned picture over the image region, perceptual grey, row 0 = bottom. */
+export interface ProcessedPreview {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+export interface LithophaneResult {
   mesh: MeshPayload;
   triangleCount: number;
+  grid: { width: number; height: number; pitch: number };
+  processed: ProcessedPreview;
   timings: BuildTimings;
   validation: ValidationReport | null;
 }
@@ -91,9 +218,21 @@ export interface ManifoldSpikeResult {
   error?: string;
 }
 
+export interface BuildOptions {
+  validate?: boolean;
+}
+
 /** API exposed by each engine worker. */
 export interface EngineApi {
   diagnostics(): Promise<EngineDiagnostics>;
-  buildTestSheet(params: TestSheetParams, options?: { validate?: boolean }): Promise<BuildResult>;
+  /** Decodes an encoded picture (PNG/JPEG/WebP) into luminance images. */
+  prepareImage(bytes: Uint8Array, maxSide: number, previewSide: number): Promise<PreparedImage>;
+  demoImage(width: number, height: number, previewSide: number): Promise<PreparedImage>;
+  buildLithophane(
+    image: LumaImageData,
+    params: LithophaneParams,
+    options?: BuildOptions,
+  ): Promise<LithophaneResult>;
+  writeStl(positions: Float32Array, indices: Uint32Array, header: string): Promise<Uint8Array>;
   manifoldSpike(): Promise<ManifoldSpikeResult>;
 }

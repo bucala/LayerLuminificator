@@ -12,7 +12,9 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 ll-core.workspace = true
-ll-mesh.workspace = true
+ll-export.workspace = true
+ll-generators.workspace = true
+ll-image.workspace = true
 serde.workspace = true
 wasm-bindgen.workspace = true
 serde-wasm-bindgen.workspace = true

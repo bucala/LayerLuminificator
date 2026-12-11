@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 ll-core.workspace = true
+spade.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

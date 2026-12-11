@@ -51,8 +51,10 @@ pub fn validate(mesh: &Mesh) -> ValidationReport {
 
     let mut referenced = vec![false; vcount];
     let mut uf = UnionFind::new(vcount);
-    let mut edges: Vec<u64> = Vec::with_capacity(mesh.indices.len());
-    let mut sorted_tris: Vec<[u32; 3]> = Vec::with_capacity(report.triangle_count);
+    // Half-edges and triangles are bucketed by their lowest vertex (a counting
+    // sort), so grouping is linear time and each bucket is tiny.
+    let mut edge_count_per_vertex = vec![0u32; vcount + 1];
+    let mut tri_count_per_vertex = vec![0u32; vcount + 1];
 
     for [a, b, c] in mesh.triangles() {
         for v in [a, b, c] {
@@ -70,45 +72,69 @@ pub fn validate(mesh: &Mesh) -> ValidationReport {
             continue;
         }
         for (p, q) in [(a, b), (b, c), (c, a)] {
-            // Pack the undirected edge plus its direction bit into one u64 so a
-            // single sort groups both half-edges together.
-            let (lo, hi, dir) = if p < q { (p, q, 0) } else { (q, p, 1) };
-            edges.push(((lo as u64) << 33) | ((hi as u64) << 1) | dir);
+            edge_count_per_vertex[p.min(q) as usize] += 1;
         }
-        let mut t = [a, b, c];
-        t.sort_unstable();
-        sorted_tris.push(t);
+        tri_count_per_vertex[a.min(b).min(c) as usize] += 1;
+    }
+
+    let edge_start = prefix_sum(&mut edge_count_per_vertex);
+    let tri_start = prefix_sum(&mut tri_count_per_vertex);
+    // Entry: (other vertex << 1) | direction bit; other < 2^31 was checked above.
+    let mut half_edges = vec![0u32; edge_start[vcount] as usize];
+    let mut tris = vec![0u64; tri_start[vcount] as usize];
+    {
+        let mut edge_fill = edge_start.clone();
+        let mut tri_fill = tri_start.clone();
+        for [a, b, c] in mesh.triangles() {
+            if a == b || b == c || a == c {
+                continue;
+            }
+            for (p, q) in [(a, b), (b, c), (c, a)] {
+                let (lo, hi, dir) = if p < q { (p, q, 0) } else { (q, p, 1) };
+                let slot = &mut edge_fill[lo as usize];
+                half_edges[*slot as usize] = (hi << 1) | dir;
+                *slot += 1;
+            }
+            let mut t = [a, b, c];
+            t.sort_unstable();
+            let slot = &mut tri_fill[t[0] as usize];
+            tris[*slot as usize] = ((t[1] as u64) << 32) | t[2] as u64;
+            *slot += 1;
+        }
+    }
+
+    for v in 0..vcount {
+        let bucket = &mut half_edges[edge_start[v] as usize..edge_start[v + 1] as usize];
+        bucket.sort_unstable();
+        let mut i = 0;
+        while i < bucket.len() {
+            let key = bucket[i] >> 1;
+            let (mut fwd, mut bwd) = (0u32, 0u32);
+            while i < bucket.len() && bucket[i] >> 1 == key {
+                if bucket[i] & 1 == 0 {
+                    fwd += 1;
+                } else {
+                    bwd += 1;
+                }
+                i += 1;
+            }
+            report.edge_count += 1;
+            match fwd + bwd {
+                1 => report.boundary_edges += 1,
+                2 if fwd == 1 => {}
+                2 => report.inconsistent_edges += 1,
+                _ => report.non_manifold_edges += 1,
+            }
+        }
+        let bucket = &mut tris[tri_start[v] as usize..tri_start[v + 1] as usize];
+        bucket.sort_unstable();
+        report.duplicate_triangles += bucket.windows(2).filter(|w| w[0] == w[1]).count();
     }
 
     report.vertex_count = referenced.iter().filter(|&&r| r).count();
     report.non_finite_vertices = (0..vcount)
         .filter(|&i| referenced[i] && !mesh.vertex(i as u32).is_finite())
         .count();
-
-    edges.sort_unstable();
-    let mut i = 0;
-    while i < edges.len() {
-        let key = edges[i] >> 1;
-        let (mut fwd, mut bwd) = (0u32, 0u32);
-        while i < edges.len() && edges[i] >> 1 == key {
-            if edges[i] & 1 == 0 {
-                fwd += 1;
-            } else {
-                bwd += 1;
-            }
-            i += 1;
-        }
-        report.edge_count += 1;
-        match fwd + bwd {
-            1 => report.boundary_edges += 1,
-            2 if fwd == 1 => {}
-            2 => report.inconsistent_edges += 1,
-            _ => report.non_manifold_edges += 1,
-        }
-    }
-
-    sorted_tris.sort_unstable();
-    report.duplicate_triangles = sorted_tris.windows(2).filter(|w| w[0] == w[1]).count();
 
     report.shells = (0..vcount as u32)
         .filter(|&v| referenced[v as usize] && uf.find(v) == v)
@@ -133,6 +159,17 @@ pub fn validate(mesh: &Mesh) -> ValidationReport {
         && report.non_finite_vertices == 0
         && report.signed_volume > 0.0;
     report
+}
+
+/// Turns per-bucket counts into start offsets (in place) and returns them.
+fn prefix_sum(counts: &mut [u32]) -> Vec<u32> {
+    let mut acc = 0u32;
+    for c in counts.iter_mut() {
+        let n = *c;
+        *c = acc;
+        acc += n;
+    }
+    counts.to_vec()
 }
 
 struct UnionFind {

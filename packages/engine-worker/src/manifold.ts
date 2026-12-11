@@ -1,4 +1,9 @@
-import type { ManifoldSpikeCase, ManifoldSpikeResult, MeshPayload } from '@ll/schemas';
+import {
+  DEFAULT_LITHOPHANE,
+  type ManifoldSpikeCase,
+  type ManifoldSpikeResult,
+  type MeshPayload,
+} from '@ll/schemas';
 import type { ManifoldToplevel } from 'manifold-3d';
 import type { EngineCore } from './core';
 
@@ -73,15 +78,17 @@ export async function runManifoldSpike(
     sphere.delete();
 
     // Hanging tab fused onto a ~120k-triangle relief: the accessory pattern used by later phases.
-    const sheet = engine.buildTestSheet({
+    const picture = engine.demoImage(300, 200, 16);
+    const sheet = engine.buildLithophane(picture.full, {
+      ...DEFAULT_LITHOPHANE,
+      shape: { kind: 'flat', orientation: 'lying' },
       widthMm: 60,
       heightMm: 40,
-      pitch: 0.2,
-      tMin: 0.8,
-      tMax: 3,
+      pitch: 0.15,
     });
     const relief = toManifold(sheet.mesh);
-    const tab = Manifold.cube([12, 8, 2]).translate([24, -6, 0]);
+    // The lying sheet is centred on the origin; the tab overlaps its top edge.
+    const tab = Manifold.cube([12, 8, 2]).translate([-6, 16, 0]);
     measure('relief + tab union', sheet.triangleCount + tab.numTri(), () => relief.add(tab));
     relief.delete();
     tab.delete();

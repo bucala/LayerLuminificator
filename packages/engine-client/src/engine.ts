@@ -1,20 +1,34 @@
 import * as Comlink from 'comlink';
 import type {
-  BuildResult,
+  BuildOptions,
   EngineApi,
   EngineDiagnostics,
+  LithophaneParams,
+  LithophaneResult,
+  LumaImageData,
   ManifoldSpikeResult,
-  TestSheetParams,
+  PreparedImage,
 } from '@ll/schemas';
 import { WorkerPool } from './pool';
 
 export interface EngineClient {
   readonly poolSize: number;
   diagnostics(): Promise<EngineDiagnostics>;
-  buildTestSheet(
-    params: TestSheetParams,
-    options?: { validate?: boolean; signal?: AbortSignal },
-  ): Promise<BuildResult>;
+  prepareImage(bytes: Uint8Array, maxSide: number, previewSide: number): Promise<PreparedImage>;
+  demoImage(width: number, height: number, previewSide: number): Promise<PreparedImage>;
+  /** The image is copied to the worker; the caller keeps its buffer. */
+  buildLithophane(
+    image: LumaImageData,
+    params: LithophaneParams,
+    options?: BuildOptions & { signal?: AbortSignal },
+  ): Promise<LithophaneResult>;
+  /** Mesh buffers are copied, so the viewport keeps its geometry. */
+  writeStl(
+    positions: Float32Array,
+    indices: Uint32Array,
+    header: string,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array>;
   manifoldSpike(): Promise<ManifoldSpikeResult>;
   dispose(): void;
 }
@@ -42,11 +56,17 @@ export function createEngineClient(
   return {
     poolSize: pool.size,
     diagnostics: () => pool.run((api) => api.diagnostics()),
-    buildTestSheet: (params, options = {}) =>
+    prepareImage: (bytes, maxSide, previewSide) =>
+      pool.run((api) => api.prepareImage(bytes, maxSide, previewSide)),
+    demoImage: (width, height, previewSide) =>
+      pool.run((api) => api.demoImage(width, height, previewSide)),
+    buildLithophane: (image, params, options = {}) =>
       pool.run(
-        (api) => api.buildTestSheet(params, { validate: options.validate ?? false }),
+        (api) => api.buildLithophane(image, params, { validate: options.validate ?? false }),
         options.signal,
       ),
+    writeStl: (positions, indices, header, signal) =>
+      pool.run((api) => api.writeStl(positions, indices, header), signal),
     manifoldSpike: () => pool.run((api) => api.manifoldSpike()),
     dispose: () => pool.terminate(),
   };

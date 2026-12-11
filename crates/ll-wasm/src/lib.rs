@@ -1,7 +1,9 @@
 //! JavaScript bindings. This is the only crate that knows about wasm-bindgen;
 //! everything below it is plain Rust.
 
-use ll_core::{HeightField, Mesh, validate};
+use ll_core::{Mesh, validate};
+use ll_generators::{LithophaneParams, build_mesh, demo_image, prepare_fields};
+use ll_image::{LumaImage, luminance_from_rgba};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -10,118 +12,209 @@ pub fn start() {
     console_error_panic_hook::set_once();
 }
 
+#[wasm_bindgen]
+extern "C" {
+    // Available in browsers, workers and Node; only called from exported functions.
+    #[wasm_bindgen(js_namespace = performance, js_name = now)]
+    fn perf_now() -> f64;
+}
+
 #[wasm_bindgen(js_name = engineVersion)]
 pub fn engine_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// Mesh buffers handed to JavaScript. Each `take*` call moves its buffer out,
-/// so the data is copied into JS memory once and then freed on the Rust side.
-#[wasm_bindgen]
-pub struct MeshBuffers {
-    positions: Vec<f32>,
-    indices: Vec<u32>,
-    thickness: Vec<f32>,
+fn js_err(e: impl std::fmt::Display) -> JsError {
+    JsError::new(&e.to_string())
+}
+
+fn luma(data: &[u16], width: usize, height: usize) -> Result<LumaImage, JsError> {
+    LumaImage::new(width, height, data.to_vec())
+        .ok_or_else(|| JsError::new("luminance buffer does not match its dimensions"))
+}
+
+/// Linear luminance (`Y · 65535`) from RGBA8 sRGB pixels; alpha composites over white.
+#[wasm_bindgen(js_name = luminanceFromRgba)]
+pub fn luminance_from_rgba_js(
+    rgba: &[u8],
+    width: usize,
+    height: usize,
+) -> Result<Vec<u16>, JsError> {
+    luminance_from_rgba(rgba, width, height)
+        .map(|img| img.data)
+        .ok_or_else(|| JsError::new("pixel buffer does not match its dimensions"))
 }
 
 #[wasm_bindgen]
-impl MeshBuffers {
-    #[wasm_bindgen(js_name = triangleCount)]
-    pub fn triangle_count(&self) -> usize {
-        self.indices.len() / 3
+pub struct LumaBuffer {
+    width: usize,
+    height: usize,
+    data: Vec<u16>,
+}
+
+#[wasm_bindgen]
+impl LumaBuffer {
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> usize {
+        self.width
     }
 
-    #[wasm_bindgen(js_name = takePositions)]
-    pub fn take_positions(&mut self) -> Vec<f32> {
-        std::mem::take(&mut self.positions)
+    #[wasm_bindgen(getter)]
+    pub fn height(&self) -> usize {
+        self.height
     }
 
-    #[wasm_bindgen(js_name = takeIndices)]
-    pub fn take_indices(&mut self) -> Vec<u32> {
-        std::mem::take(&mut self.indices)
-    }
-
-    #[wasm_bindgen(js_name = takeThickness)]
-    pub fn take_thickness(&mut self) -> Vec<f32> {
-        std::mem::take(&mut self.thickness)
+    #[wasm_bindgen(js_name = takeData)]
+    pub fn take_data(&mut self) -> Vec<u16> {
+        std::mem::take(&mut self.data)
     }
 }
 
-impl From<Mesh> for MeshBuffers {
-    fn from(m: Mesh) -> Self {
+impl From<LumaImage> for LumaBuffer {
+    fn from(img: LumaImage) -> Self {
         Self {
-            positions: m.positions,
-            indices: m.indices,
-            thickness: m.thickness,
+            width: img.width,
+            height: img.height,
+            data: img.data,
         }
     }
 }
 
-fn grid_size(length_mm: f64, pitch: f64) -> Result<usize, JsError> {
-    if !(length_mm.is_finite() && length_mm > 0.0 && pitch.is_finite() && pitch > 0.0) {
-        return Err(JsError::new("dimensions and pitch must be positive"));
-    }
-    Ok(((length_mm / pitch).round() as usize).max(1) + 1)
+/// Area-weighted downscale so the longer side is at most `max_side`.
+#[wasm_bindgen(js_name = downscaleLuminance)]
+pub fn downscale_luminance(
+    data: &[u16],
+    width: usize,
+    height: usize,
+    max_side: usize,
+) -> Result<LumaBuffer, JsError> {
+    Ok(luma(data, width, height)?.downscale_to(max_side).into())
 }
 
-fn check_thickness(t_min: f64, t_max: f64) -> Result<(), JsError> {
-    if !(t_min > 0.0 && t_max > t_min && t_max.is_finite()) {
-        return Err(JsError::new("thickness range must satisfy 0 < min < max"));
+/// Built-in sample picture (linear luminance) shown before an import.
+#[wasm_bindgen(js_name = demoImage)]
+pub fn demo_image_js(width: usize, height: usize) -> Result<LumaBuffer, JsError> {
+    if width < 2 || height < 2 || width * height > 1 << 24 {
+        return Err(JsError::new("demo image size out of range"));
+    }
+    Ok(demo_image(width, height).into())
+}
+
+/// Result of a lithophane build. Each `take*` call moves its buffer out, so the
+/// data is copied into JS memory once and then freed on the Rust side.
+#[wasm_bindgen]
+pub struct LithophaneBuild {
+    positions: Vec<f32>,
+    indices: Vec<u32>,
+    thickness: Vec<f32>,
+    processed: Vec<u8>,
+    grid_width: usize,
+    grid_height: usize,
+    processed_width: usize,
+    processed_height: usize,
+    image_ms: f64,
+    mesh_ms: f64,
+}
+
+#[wasm_bindgen]
+impl LithophaneBuild {
+    #[wasm_bindgen(js_name = triangleCount)]
+    pub fn triangle_count(&self) -> usize {
+        self.indices.len() / 3
+    }
+    #[wasm_bindgen(getter, js_name = gridWidth)]
+    pub fn grid_width(&self) -> usize {
+        self.grid_width
+    }
+    #[wasm_bindgen(getter, js_name = gridHeight)]
+    pub fn grid_height(&self) -> usize {
+        self.grid_height
+    }
+    #[wasm_bindgen(getter, js_name = processedWidth)]
+    pub fn processed_width(&self) -> usize {
+        self.processed_width
+    }
+    #[wasm_bindgen(getter, js_name = processedHeight)]
+    pub fn processed_height(&self) -> usize {
+        self.processed_height
+    }
+    #[wasm_bindgen(getter, js_name = imageMs)]
+    pub fn image_ms(&self) -> f64 {
+        self.image_ms
+    }
+    #[wasm_bindgen(getter, js_name = meshMs)]
+    pub fn mesh_ms(&self) -> f64 {
+        self.mesh_ms
+    }
+    #[wasm_bindgen(js_name = takePositions)]
+    pub fn take_positions(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.positions)
+    }
+    #[wasm_bindgen(js_name = takeIndices)]
+    pub fn take_indices(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.indices)
+    }
+    #[wasm_bindgen(js_name = takeThickness)]
+    pub fn take_thickness(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.thickness)
+    }
+    #[wasm_bindgen(js_name = takeProcessed)]
+    pub fn take_processed(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.processed)
+    }
+}
+
+/// Builds a lithophane from a luminance image and `LithophaneParams` (camelCase object).
+#[wasm_bindgen(js_name = buildLithophane)]
+pub fn build_lithophane(
+    data: &[u16],
+    width: usize,
+    height: usize,
+    params: JsValue,
+) -> Result<LithophaneBuild, JsError> {
+    let params: LithophaneParams = serde_wasm_bindgen::from_value(params).map_err(js_err)?;
+    let img = luma(data, width, height)?;
+    let t0 = perf_now();
+    let fields = prepare_fields(&img, &params).map_err(js_err)?;
+    let t1 = perf_now();
+    let mesh = build_mesh(&fields, &params).map_err(js_err)?;
+    let t2 = perf_now();
+    Ok(LithophaneBuild {
+        positions: mesh.positions,
+        indices: mesh.indices,
+        thickness: mesh.thickness,
+        processed: fields.processed,
+        grid_width: fields.width,
+        grid_height: fields.height,
+        processed_width: fields.processed_width,
+        processed_height: fields.processed_height,
+        image_ms: t1 - t0,
+        mesh_ms: t2 - t1,
+    })
+}
+
+/// Binary STL with facet normals.
+#[wasm_bindgen(js_name = writeStl)]
+pub fn write_stl(positions: &[f32], indices: &[u32], header: &str) -> Result<Vec<u8>, JsError> {
+    check_buffers(positions.len(), indices.len())?;
+    let vertices = (positions.len() / 3) as u32;
+    if indices.iter().any(|&i| i >= vertices) {
+        return Err(JsError::new("index out of range"));
+    }
+    Ok(ll_export::write_binary_stl(positions, indices, header))
+}
+
+fn check_buffers(positions: usize, indices: usize) -> Result<(), JsError> {
+    if !positions.is_multiple_of(3) || !indices.is_multiple_of(3) {
+        return Err(JsError::new("buffer lengths must be multiples of 3"));
     }
     Ok(())
-}
-
-/// Normalised luminance test pattern: concentric rings modulated by a
-/// horizontal gradient. Exercises both smooth gradients and sharp detail.
-fn test_pattern(i: usize, j: usize, w: usize, h: usize) -> f32 {
-    let (x, y) = (i as f64 / (w - 1) as f64, j as f64 / (h - 1) as f64);
-    let (dx, dy) = (x - 0.5, (y - 0.5) * (h as f64 / w as f64));
-    let r = (dx * dx + dy * dy).sqrt();
-    let rings = 0.5 + 0.5 * (r * std::f64::consts::TAU * 8.0).cos();
-    (rings * (0.25 + 0.75 * x)) as f32
-}
-
-/// Flat sheet from a synthetic pattern. Used for pipeline and performance spikes.
-#[wasm_bindgen(js_name = buildTestSheet)]
-pub fn build_test_sheet(
-    width_mm: f64,
-    height_mm: f64,
-    pitch: f64,
-    t_min: f64,
-    t_max: f64,
-) -> Result<MeshBuffers, JsError> {
-    check_thickness(t_min, t_max)?;
-    let (w, h) = (grid_size(width_mm, pitch)?, grid_size(height_mm, pitch)?);
-    let luma = HeightField::from_fn(w, h, pitch, |i, j| test_pattern(i, j, w, h))
-        .map_err(|e| JsError::new(&e.to_string()))?;
-    let t = luma.luminance_to_thickness_linear(t_min as f32, t_max as f32);
-    let mesh = ll_mesh::flat_sheet(&t).map_err(|e| JsError::new(&e.to_string()))?;
-    Ok(mesh.into())
-}
-
-/// Flat sheet from a normalised luminance grid (`luma.len() == w * h`, row-major, 0 = black).
-#[wasm_bindgen(js_name = buildSheetFromLuma)]
-pub fn build_sheet_from_luma(
-    luma: Vec<f32>,
-    w: usize,
-    h: usize,
-    pitch: f64,
-    t_min: f64,
-    t_max: f64,
-) -> Result<MeshBuffers, JsError> {
-    check_thickness(t_min, t_max)?;
-    let field = HeightField::new(w, h, pitch, luma).map_err(|e| JsError::new(&e.to_string()))?;
-    let t = field.luminance_to_thickness_linear(t_min as f32, t_max as f32);
-    let mesh = ll_mesh::flat_sheet(&t).map_err(|e| JsError::new(&e.to_string()))?;
-    Ok(mesh.into())
 }
 
 /// Returns a `ValidationReport` object (camelCase fields).
 #[wasm_bindgen(js_name = validateMesh)]
 pub fn validate_mesh(positions: Vec<f32>, indices: Vec<u32>) -> Result<JsValue, JsError> {
-    if !positions.len().is_multiple_of(3) || !indices.len().is_multiple_of(3) {
-        return Err(JsError::new("buffer lengths must be multiples of 3"));
-    }
+    check_buffers(positions.len(), indices.len())?;
     let thickness = vec![0.0; positions.len() / 3];
     let report = validate(&Mesh {
         positions,
@@ -131,23 +224,5 @@ pub fn validate_mesh(positions: Vec<f32>, indices: Vec<u32>) -> Result<JsValue, 
     // json_compatible maps `None` to `null` (not `undefined`), matching the TS schema.
     report
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
-        .map_err(|e| JsError::new(&e.to_string()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pattern_stays_normalised() {
-        for (i, j) in [(0, 0), (50, 20), (99, 39)] {
-            let v = test_pattern(i, j, 100, 40);
-            assert!((0.0..=1.0).contains(&v));
-        }
-    }
-
-    #[test]
-    fn grid_size_rounds_to_nodes() {
-        assert_eq!(grid_size(100.0, 0.2).ok(), Some(501));
-    }
+        .map_err(js_err)
 }

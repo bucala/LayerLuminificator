@@ -1,19 +1,19 @@
 {
-  "triangleCount": 3440,
-  "vertexCount": 1722,
-  "positionsSha256": "f33723c54cbbabfe2e1dd2e02a77d0fa60022d1f98aa546740a26a81231b5090",
-  "indicesSha256": "1119ee8d18cb1a436be86f0a2abce7ceaff969b17aa485eec7e50d04e9fb80c0",
-  "thicknessSha256": "b01c4ffb84b6f00430826cbb53990bb670aae6e8cb3ebedb1005775d986079ac",
+  "triangleCount": 1964,
+  "vertexCount": 984,
+  "positionsSha256": "d8b868495f40af555985e481065a6df227c946181715ff3e1db58453a11a21f5",
+  "indicesSha256": "b69b13b682f916e8ef4025e6eae59113604d15fc15191d471c5e8e050904c00c",
+  "thicknessSha256": "98571df924070f68cf0cac84d2e279a43158bd092cf48345c4d81b3de3f22f91",
   "bounds": {
     "min": [
-      0,
-      0,
+      -10,
+      -1.235,
       0
     ],
     "max": [
-      20,
       10,
-      3
+      1.235,
+      10
     ]
   },
   "validation": {
@@ -21,6 +21,6 @@
     "shells": 1,
     "genus": 0,
     "eulerCharacteristic": 2,
-    "signedVolume": 459.112
+    "signedVolume": 320.087
   }
 }
