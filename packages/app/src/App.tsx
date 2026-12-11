@@ -8,6 +8,7 @@ import { DiagnosticsPanel, SpikePanel } from './panels';
 import { BuildPipeline } from './pipeline';
 import { ServicesContext } from './services';
 import { OutlinePanel } from './outlinePanel';
+import { ProfilePanel, ProjectPanel } from './profilePanel';
 import { ShapePanel } from './shapePanel';
 import { useAppStore } from './store';
 
@@ -55,6 +56,8 @@ export function App({ platform, engine }: AppProps) {
             <ViewportArea />
           </main>
           <aside className="order-3 w-full shrink-0 overflow-y-auto border-line md:w-80 md:border-l">
+            <ProjectPanel />
+            <ProfilePanel />
             <LightPanel />
             <ExportPanel />
             <DiagnosticsPanel />

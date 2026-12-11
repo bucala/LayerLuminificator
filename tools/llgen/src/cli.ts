@@ -149,6 +149,19 @@ function bench(): number {
       { widthMm: 150, heightMm: 100, pitch: 0.15, shape: { kind: 'curved', arcDeg: 120 } },
     ],
     ['flat 200x150 @0.1', { widthMm: 200, heightMm: 150, pitch: 0.1 }],
+    [
+      'heart 150x100 @0.15',
+      { widthMm: 150, heightMm: 100, pitch: 0.15, outline: { kind: 'heart' } },
+    ],
+    [
+      'lampshade 80mm @0.15',
+      {
+        widthMm: 251.3,
+        heightMm: 100,
+        pitch: 0.15,
+        shape: { kind: 'lampshade', topDiameterMm: 80, bottomDiameterMm: 80, reliefInside: true },
+      },
+    ],
   ];
   engine.buildLithophane(photo, merge(presets[0]![1])); // warm-up (JIT + memory growth)
   console.log(

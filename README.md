@@ -5,8 +5,9 @@ Offline, cross-platform app for turning 2D images into watertight, 3D-printable 
 - Architecture and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Phase 0 spike results: [docs/phase0-spikes.md](docs/phase0-spikes.md)
 - Phase 1 implementation notes: [docs/phase1-notes.md](docs/phase1-notes.md)
+- Phase 2 implementation notes: [docs/phase2-notes.md](docs/phase2-notes.md)
 
-**Status:** Phase 1 (MVP). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, smoothing), and generates watertight flat or curved lithophanes with frame, hanging holes and stand base. Live coarse preview plus automatic full-resolution refine, backlit/thickness/wireframe previews, binary STL export with slicer hints.
+**Status:** Phase 2 (shapes I and workflow). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, tone curve, sharpening, smoothing), and generates watertight flat, curved, lampshade and night-light lithophanes. Outlines can be rectangular, oval, heart-shaped, or traced from the picture (brightness threshold or transparency). Frame, hanging holes and stand base are available on rectangular sheets. Printer/filament profiles (TD, nozzle, layer height), `.llproj` project files, live coarse preview with automatic full-resolution refine, backlit/thickness/wireframe previews, and 3MF or STL export with slicer hints.
 
 ## Repository layout
 

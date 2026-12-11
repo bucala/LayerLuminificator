@@ -249,3 +249,62 @@ pub fn write_3mf(positions: &[f32], indices: &[u32], title: &str) -> Result<Vec<
     };
     Ok(ll_export::write_3mf(positions, indices, &meta))
 }
+
+/// Collects files and writes them as one deflate-compressed ZIP.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct ArchiveWriter {
+    entries: Vec<(String, Vec<u8>)>,
+}
+
+#[wasm_bindgen]
+impl ArchiveWriter {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(&mut self, name: String, data: Vec<u8>) {
+        self.entries.push((name, data));
+    }
+
+    pub fn finish(&self) -> Vec<u8> {
+        let entries: Vec<ll_export::ZipEntry> = self
+            .entries
+            .iter()
+            .map(|(name, data)| ll_export::ZipEntry { name, data })
+            .collect();
+        ll_export::write_zip(&entries)
+    }
+}
+
+/// Files of a ZIP archive; `take` moves each one out.
+#[wasm_bindgen]
+pub struct ArchiveReader {
+    entries: Vec<(String, Vec<u8>)>,
+}
+
+#[wasm_bindgen]
+impl ArchiveReader {
+    #[wasm_bindgen(getter)]
+    pub fn length(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn name(&self, index: usize) -> Option<String> {
+        self.entries.get(index).map(|e| e.0.clone())
+    }
+
+    pub fn take(&mut self, index: usize) -> Option<Vec<u8>> {
+        self.entries
+            .get_mut(index)
+            .map(|e| std::mem::take(&mut e.1))
+    }
+}
+
+#[wasm_bindgen(js_name = readArchive)]
+pub fn read_archive(bytes: &[u8]) -> Result<ArchiveReader, JsError> {
+    ll_export::read_zip(bytes)
+        .map(|entries| ArchiveReader { entries })
+        .map_err(js_err)
+}

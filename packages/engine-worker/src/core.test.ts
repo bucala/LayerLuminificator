@@ -103,6 +103,17 @@ describe('createEngineCore', () => {
     expect(r.validation?.shells).toBe(1);
   });
 
+  it('round-trips archives through the engine and rejects garbage', () => {
+    const engine = createEngineCore(ll);
+    const entries = [
+      { name: 'project.json', data: new TextEncoder().encode('{"a":1}') },
+      { name: 'image/photo.png', data: new Uint8Array(10_000).map((_, i) => i % 7) },
+    ];
+    const zip = engine.packArchive(entries);
+    expect(Array.from(zip.subarray(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    expect(engine.unpackArchive(zip)).toEqual(entries);
+    expect(() => engine.unpackArchive(new Uint8Array([1, 2, 3]))).toThrow(/archive/);
+  });
   it('converts RGBA to luminance and writes STL', () => {
     const engine = createEngineCore(ll);
     const img = engine.imageFromRgba(new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]), 2, 1);

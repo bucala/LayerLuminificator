@@ -1,6 +1,8 @@
 //! File writers. Pure functions from mesh buffers to bytes.
 
 mod archive;
+
+pub use archive::{MAX_ENTRY_BYTES, ZipEntry, ZipError, read_zip, write_zip};
 mod stl;
 mod threemf;
 

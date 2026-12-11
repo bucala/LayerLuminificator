@@ -1,7 +1,8 @@
-//! Minimal ZIP writer: deflate-compressed entries, ZIP64 only where a size or
-//! offset does not fit 32 bits.
+//! Minimal ZIP reader and writer: deflate-compressed entries, ZIP64 only where
+//! a size or offset does not fit 32 bits.
 
 use miniz_oxide::deflate::compress_to_vec;
+use miniz_oxide::inflate::decompress_to_vec_with_limit;
 
 pub struct ZipEntry<'a> {
     pub name: &'a str,
@@ -145,6 +146,125 @@ fn write_zip_impl(entries: &[ZipEntry], force_zip64: bool) -> Vec<u8> {
     out
 }
 
+/// Why an archive could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ZipError(pub String);
+
+impl std::fmt::Display for ZipError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "not a readable archive: {}", self.0)
+    }
+}
+
+impl std::error::Error for ZipError {}
+
+fn err(msg: &str) -> ZipError {
+    ZipError(msg.to_string())
+}
+
+fn rd16(b: &[u8], at: usize) -> Result<u16, ZipError> {
+    b.get(at..at + 2)
+        .map(|s| u16::from_le_bytes([s[0], s[1]]))
+        .ok_or_else(|| err("truncated"))
+}
+fn rd32(b: &[u8], at: usize) -> Result<u32, ZipError> {
+    b.get(at..at + 4)
+        .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+        .ok_or_else(|| err("truncated"))
+}
+fn rd64(b: &[u8], at: usize) -> Result<u64, ZipError> {
+    b.get(at..at + 8)
+        .map(|s| u64::from_le_bytes(s.try_into().unwrap()))
+        .ok_or_else(|| err("truncated"))
+}
+
+/// Upper bound on the inflated size of any single entry.
+pub const MAX_ENTRY_BYTES: usize = 1 << 30;
+
+/// Reads every file of a ZIP archive (stored or deflated entries, ZIP64
+/// sizes), checking each CRC.
+pub fn read_zip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ZipError> {
+    // The end record sits within the last 64 KiB + 22 bytes (comment limit).
+    let lowest = bytes.len().saturating_sub(22 + 0xFFFF);
+    let eocd = (lowest..=bytes.len().saturating_sub(22))
+        .rev()
+        .find(|&i| rd32(bytes, i) == Ok(0x0605_4b50))
+        .ok_or_else(|| err("no end of central directory"))?;
+    let mut count = rd16(bytes, eocd + 10)? as u64;
+    let mut cd_offset = rd32(bytes, eocd + 16)? as u64;
+    if eocd >= 20 && rd32(bytes, eocd - 20) == Ok(0x0706_4b50) {
+        let record = rd64(bytes, eocd - 12)? as usize;
+        if rd32(bytes, record)? != 0x0606_4b50 {
+            return Err(err("bad ZIP64 end record"));
+        }
+        count = rd64(bytes, record + 32)?;
+        cd_offset = rd64(bytes, record + 48)?;
+    }
+    let mut files = Vec::new();
+    let mut at = usize::try_from(cd_offset).map_err(|_| err("offset too large"))?;
+    for _ in 0..count {
+        if rd32(bytes, at)? != 0x0201_4b50 {
+            return Err(err("bad central directory entry"));
+        }
+        let method = rd16(bytes, at + 10)?;
+        let crc = rd32(bytes, at + 16)?;
+        let mut compressed = rd32(bytes, at + 20)? as u64;
+        let mut uncompressed = rd32(bytes, at + 24)? as u64;
+        let name_len = rd16(bytes, at + 28)? as usize;
+        let extra_len = rd16(bytes, at + 30)? as usize;
+        let comment_len = rd16(bytes, at + 32)? as usize;
+        let mut offset = rd32(bytes, at + 42)? as u64;
+        let name = bytes
+            .get(at + 46..at + 46 + name_len)
+            .ok_or_else(|| err("truncated name"))?;
+        let name = String::from_utf8_lossy(name).into_owned();
+        // ZIP64 extra field: only the saturated values are present, in order.
+        let mut e = at + 46 + name_len;
+        let extra_end = e + extra_len;
+        while e + 4 <= extra_end {
+            let (id, size) = (rd16(bytes, e)?, rd16(bytes, e + 2)? as usize);
+            if id == 0x0001 {
+                let mut p = e + 4;
+                for v in [&mut uncompressed, &mut compressed, &mut offset] {
+                    if *v == U32_MAX && p + 8 <= e + 4 + size {
+                        *v = rd64(bytes, p)?;
+                        p += 8;
+                    }
+                }
+            }
+            e += 4 + size;
+        }
+        at = extra_end + comment_len;
+
+        let local = usize::try_from(offset).map_err(|_| err("offset too large"))?;
+        if rd32(bytes, local)? != 0x0403_4b50 {
+            return Err(err("bad local header"));
+        }
+        let start =
+            local + 30 + rd16(bytes, local + 26)? as usize + rd16(bytes, local + 28)? as usize;
+        let end = usize::try_from(compressed)
+            .ok()
+            .and_then(|c| start.checked_add(c))
+            .ok_or_else(|| err("entry too large"))?;
+        let body = bytes
+            .get(start..end)
+            .ok_or_else(|| err("truncated entry"))?;
+        if uncompressed > MAX_ENTRY_BYTES as u64 {
+            return Err(err("entry too large"));
+        }
+        let data = match method {
+            0 => body.to_vec(),
+            METHOD_DEFLATE => decompress_to_vec_with_limit(body, uncompressed as usize)
+                .map_err(|_| err("corrupt compressed data"))?,
+            _ => return Err(err("unsupported compression method")),
+        };
+        if data.len() as u64 != uncompressed || crc32fast::hash(&data) != crc {
+            return Err(err("checksum mismatch"));
+        }
+        files.push((name, data));
+    }
+    Ok(files)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,6 +306,44 @@ mod tests {
                 assert_eq!(f.0, e.name);
                 assert_eq!(f.1, e.data);
             }
+            let ours = read_zip(&write_zip_impl(&entries, force)).unwrap();
+            assert_eq!(ours.len(), 3);
+            for (f, e) in ours.iter().zip(&entries) {
+                assert_eq!((f.0.as_str(), f.1.as_slice()), (e.name, e.data));
+            }
         }
+    }
+
+    #[test]
+    fn reads_archives_from_other_writers_and_rejects_damage() {
+        use std::io::Write;
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut z = zip::ZipWriter::new(&mut buf);
+            let stored = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            z.start_file("project.json", stored).unwrap();
+            z.write_all(b"{\"version\":1}").unwrap();
+            z.start_file("image/photo.png", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            z.write_all(&[7u8; 5000]).unwrap();
+            z.finish().unwrap();
+        }
+        let bytes = buf.into_inner();
+        let files = read_zip(&bytes).unwrap();
+        assert_eq!(
+            files[0],
+            ("project.json".into(), b"{\"version\":1}".to_vec())
+        );
+        assert_eq!(files[1].1, vec![7u8; 5000]);
+
+        let mut damaged = write_zip(&[ZipEntry {
+            name: "a",
+            data: b"hello hello hello",
+        }]);
+        damaged[32] ^= 0xFF;
+        assert!(read_zip(&damaged).is_err());
+        assert!(read_zip(b"not a zip").is_err());
+        assert!(read_zip(&[]).is_err());
     }
 }

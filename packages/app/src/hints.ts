@@ -1,4 +1,4 @@
-import type { LithophaneParams } from '@ll/schemas';
+import type { LithophaneParams, PrinterSettings } from '@ll/schemas';
 
 export interface SlicerHint {
   label: string;
@@ -9,10 +9,21 @@ export interface SlicerHint {
 const PLA_DENSITY = 1.24;
 
 /** Print settings that suit lithophanes; generic across Bambu Studio, OrcaSlicer and PrusaSlicer. */
-export function slicerHints(p: LithophaneParams, volumeMm3: number | null): SlicerHint[] {
+export function slicerHints(
+  p: LithophaneParams,
+  volumeMm3: number | null,
+  printer: PrinterSettings = { nozzleMm: 0.4, layerHeightMm: 0.12 },
+): SlicerHint[] {
   const upright = p.shape.kind !== 'flat' || p.shape.orientation === 'upright';
   const ring = p.shape.kind === 'lampshade';
-  const walls = Math.max(3, Math.ceil((p.border.thicknessMm ?? p.mapping.tMax) / 0.42) + 1);
+  const lineWidth = printer.nozzleMm * 1.05;
+  const walls = Math.max(3, Math.ceil((p.border.thicknessMm ?? p.mapping.tMax) / lineWidth) + 1);
+  const layer = printer.layerHeightMm;
+  const layerLimit = upright ? 0.16 : 0.12;
+  const layerHint =
+    layer > layerLimit + 1e-9
+      ? `${layer.toFixed(2)} mm from your profile; ≤ ${layerLimit} mm shows finer detail`
+      : `${layer.toFixed(2)} mm`;
   const hints: SlicerHint[] = [
     {
       label: 'Orientation',
@@ -22,7 +33,8 @@ export function slicerHints(p: LithophaneParams, volumeMm3: number | null): Slic
           ? 'Keep as exported: standing upright, picture facing the front'
           : 'Keep as exported: flat on the bed, relief facing up',
     },
-    { label: 'Layer height', value: upright ? '0.12 mm (≤ 0.16 mm)' : '0.08–0.12 mm' },
+    { label: 'Layer height', value: layerHint },
+    { label: 'Line width', value: `${lineWidth.toFixed(2)} mm (${printer.nozzleMm} mm nozzle)` },
     {
       label: 'Walls and infill',
       value: `100% infill, or ${walls}+ wall loops so the relief prints solid`,

@@ -156,6 +156,125 @@ export const DEFAULT_LITHOPHANE: LithophaneParams = {
   outline: { kind: 'rect' },
 };
 
+/** One file inside a ZIP archive. */
+export interface ArchiveEntry {
+  name: string;
+  data: Uint8Array;
+}
+
+/** Printer + filament settings that drive mapping and resolution defaults. */
+export const PrintProfileSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().trim().min(1).max(80),
+  /** Filament transmission distance (thickness passing 1% of the light). */
+  tdMm: z.number().min(0.1).max(50),
+  nozzleMm: z.number().min(0.1).max(1.2),
+  layerHeightMm: z.number().min(0.04).max(0.6),
+});
+export type PrintProfile = z.infer<typeof PrintProfileSchema>;
+export const PrintProfileListSchema = z.array(PrintProfileSchema).max(200);
+
+/**
+ * Starting points only: transmission distance varies by brand and colour, so
+ * a measured value should replace these.
+ */
+export const BUILTIN_PROFILES: readonly PrintProfile[] = [
+  {
+    id: 'builtin:white-pla-04',
+    name: 'White PLA · 0.4 mm nozzle',
+    tdMm: 3,
+    nozzleMm: 0.4,
+    layerHeightMm: 0.12,
+  },
+  {
+    id: 'builtin:white-pla-02',
+    name: 'White PLA · 0.2 mm nozzle (fine)',
+    tdMm: 3,
+    nozzleMm: 0.2,
+    layerHeightMm: 0.08,
+  },
+  {
+    id: 'builtin:natural-pla-04',
+    name: 'Natural PLA · 0.4 mm nozzle',
+    tdMm: 5,
+    nozzleMm: 0.4,
+    layerHeightMm: 0.12,
+  },
+  {
+    id: 'builtin:white-petg-04',
+    name: 'White PETG · 0.4 mm nozzle',
+    tdMm: 4,
+    nozzleMm: 0.4,
+    layerHeightMm: 0.12,
+  },
+];
+
+export const PrinterSettingsSchema = PrintProfileSchema.pick({
+  nozzleMm: true,
+  layerHeightMm: true,
+});
+export type PrinterSettings = z.infer<typeof PrinterSettingsSchema>;
+
+export const PROJECT_FORMAT = 'layerluminificator-project';
+export const PROJECT_VERSION = 1;
+/** Name of the JSON document inside a `.llproj` archive. */
+export const PROJECT_DOCUMENT = 'project.json';
+
+/** `project.json` inside a `.llproj` archive (ZIP with the original picture). */
+export const ProjectFileSchema = z.object({
+  format: z.literal(PROJECT_FORMAT),
+  version: z.literal(PROJECT_VERSION),
+  savedAt: z.string(),
+  params: LithophaneParamsSchema,
+  autoHeight: z.boolean(),
+  printer: PrinterSettingsSchema,
+  /** The profile in use when saved, so the project opens the same elsewhere. */
+  profile: PrintProfileSchema.nullable(),
+  light: z.object({
+    cct: z.number().min(1000).max(10000),
+    intensity: z.number().min(0).max(10),
+  }),
+  /** Archive path of the original picture; `null` means the built-in sample. */
+  image: z.object({ name: z.string().min(1).max(255), path: z.string().min(1) }).nullable(),
+});
+export type ProjectFile = z.infer<typeof ProjectFileSchema>;
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Validates a parsed `project.json`, upgrading older versions. Parameters
+ * missing from older files take their defaults, so new settings never break
+ * existing projects.
+ */
+export function migrateProject(raw: unknown): ProjectFile {
+  if (!isObject(raw) || raw.format !== PROJECT_FORMAT) {
+    throw new Error('This file is not a LayerLuminificator project.');
+  }
+  const version = raw.version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    throw new Error('The project file has no valid version.');
+  }
+  if (version > PROJECT_VERSION) {
+    throw new Error('This project was saved by a newer version of LayerLuminificator.');
+  }
+  const params: Record<string, unknown> = { ...DEFAULT_LITHOPHANE };
+  if (isObject(raw.params)) {
+    for (const [k, v] of Object.entries(raw.params)) {
+      const base = (DEFAULT_LITHOPHANE as Record<string, unknown>)[k];
+      // Discriminated unions are replaced whole; other groups merge one level deep.
+      params[k] = isObject(base) && isObject(v) && !('kind' in base) ? { ...base, ...v } : v;
+    }
+  }
+  const result = ProjectFileSchema.safeParse({ ...raw, params });
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    throw new Error(
+      `The project file is damaged (${issue ? `${issue.path.join('.')}: ${issue.message}` : 'invalid'}).`,
+    );
+  }
+  return result.data;
+}
 /** Grid nodes along a length; must match `ll_generators::grid_size`. */
 export function gridSize(lengthMm: number, pitch: number): number {
   return Math.max(1, Math.round(lengthMm / pitch)) + 1;
@@ -284,5 +403,7 @@ export interface EngineApi {
   ): Promise<LithophaneResult>;
   writeStl(positions: Float32Array, indices: Uint32Array, header: string): Promise<Uint8Array>;
   write3mf(positions: Float32Array, indices: Uint32Array, title: string): Promise<Uint8Array>;
+  packArchive(entries: ArchiveEntry[]): Promise<Uint8Array>;
+  unpackArchive(bytes: Uint8Array): Promise<ArchiveEntry[]>;
   manifoldSpike(): Promise<ManifoldSpikeResult>;
 }

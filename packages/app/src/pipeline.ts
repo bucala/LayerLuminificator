@@ -1,7 +1,18 @@
 import { isAbortError, LatestOnly, type EngineClient } from '@ll/engine-client';
 import type { FileTypeFilter, PlatformAdapter } from '@ll/platform';
-import { DEFAULT_IMAGE_ADJUST, LithophaneParamsSchema, type LithophaneParams } from '@ll/schemas';
+import {
+  DEFAULT_IMAGE_ADJUST,
+  LithophaneParamsSchema,
+  migrateProject,
+  PROJECT_DOCUMENT,
+  PROJECT_FORMAT,
+  PROJECT_VERSION,
+  type ArchiveEntry,
+  type LithophaneParams,
+  type ProjectFile,
+} from '@ll/schemas';
 import { meshBounds, previewParams } from './derive';
+import { findProfile, saveActiveProfileId, saveCustomProfiles } from './profiles';
 import { buildKey, useAppStore, type ExportFormat, type TierResult } from './store';
 
 /** Longest side kept from imported pictures; enough for 0.1 mm pitch at 400 mm. */
@@ -19,6 +30,17 @@ const FILTERS = {
     extensions: ['3mf'],
   },
 } satisfies Record<ExportFormat, FileTypeFilter>;
+
+export const PROJECT_FILTER: FileTypeFilter = {
+  description: 'LayerLuminificator project',
+  mime: 'application/zip',
+  extensions: ['llproj'],
+};
+
+/** File name without extension, reduced to characters safe on every platform. */
+function safeBase(name: string, fallback: string): string {
+  return name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-') || fallback;
+}
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -67,7 +89,7 @@ export class BuildPipeline {
 
   async loadDemo(): Promise<void> {
     const prepared = await this.#engine.demoImage(1500, 1000, PREVIEW_IMAGE_SIDE);
-    this.#setImage('Sample picture', prepared, true);
+    this.#setImage('Sample picture', prepared, null);
   }
 
   async importBytes(name: string, bytes: Uint8Array): Promise<void> {
@@ -75,7 +97,7 @@ export class BuildPipeline {
     set({ importing: true, error: null });
     try {
       const prepared = await this.#engine.prepareImage(bytes, MAX_IMAGE_SIDE, PREVIEW_IMAGE_SIDE);
-      this.#setImage(name, prepared, false);
+      this.#setImage(name, prepared, bytes);
     } catch (error) {
       set({ error: `Could not open ${name}: ${message(error)}` });
     } finally {
@@ -83,10 +105,10 @@ export class BuildPipeline {
     }
   }
 
-  #setImage(name: string, prepared: LoadedImageArg, isDemo: boolean): void {
+  #setImage(name: string, prepared: LoadedImageArg, source: Uint8Array | null): void {
     const s = this.#store.getState();
     s.set({
-      image: { id: this.#nextImageId++, name, prepared, isDemo },
+      image: { id: this.#nextImageId++, name, prepared, isDemo: source === null, source },
       final: null,
       notice: null,
     });
@@ -100,6 +122,97 @@ export class BuildPipeline {
         rotateDeg: 0,
       },
     }));
+  }
+
+  /** Writes a `.llproj` archive: `project.json`, the original picture and the profile. */
+  async saveProject(platform: PlatformAdapter): Promise<void> {
+    const s = this.#store.getState();
+    s.set({ error: null, notice: null });
+    try {
+      const entries: ArchiveEntry[] = [];
+      let image: ProjectFile['image'] = null;
+      if (s.image?.source) {
+        const ext = /\.[a-z0-9]+$/i.exec(s.image.name)?.[0] ?? '';
+        const path = `image/${safeBase(s.image.name, 'picture')}${ext}`;
+        entries.push({ name: path, data: s.image.source });
+        image = { name: s.image.name, path };
+      }
+      const doc: ProjectFile = {
+        format: PROJECT_FORMAT,
+        version: PROJECT_VERSION,
+        savedAt: new Date().toISOString(),
+        params: s.params,
+        autoHeight: s.autoHeight,
+        printer: s.printer,
+        profile: findProfile(s.customProfiles, s.profileId),
+        light: s.light,
+        image,
+      };
+      entries.unshift({
+        name: PROJECT_DOCUMENT,
+        data: new TextEncoder().encode(JSON.stringify(doc, null, 2)),
+      });
+      const bytes = await this.#engine.packArchive(entries);
+      const file = `${safeBase(s.image?.name ?? 'lithophane', 'lithophane')}.llproj`;
+      const saved = await platform.saveFile(bytes, file, PROJECT_FILTER);
+      if (saved.saved)
+        this.#store.getState().set({ notice: `Saved project ${saved.path ?? file}` });
+    } catch (error) {
+      this.#store.getState().set({ error: `Could not save the project: ${message(error)}` });
+    }
+  }
+
+  async openProject(platform: PlatformAdapter): Promise<void> {
+    const file = await platform.openFile([PROJECT_FILTER]);
+    if (file) await this.openProjectBytes(file.name, file.bytes);
+  }
+
+  async openProjectBytes(name: string, bytes: Uint8Array): Promise<void> {
+    const { set } = this.#store.getState();
+    set({ importing: true, error: null, notice: null });
+    try {
+      const entries = await this.#engine.unpackArchive(bytes);
+      const docEntry = entries.find((e) => e.name === PROJECT_DOCUMENT);
+      if (!docEntry) throw new Error('the archive has no project.json');
+      const doc = migrateProject(JSON.parse(new TextDecoder().decode(docEntry.data)));
+      if (doc.image) {
+        const path = doc.image.path;
+        const picture = entries.find((e) => e.name === path);
+        if (!picture) throw new Error(`the picture ${path} is missing`);
+        const prepared = await this.#engine.prepareImage(
+          picture.data,
+          MAX_IMAGE_SIDE,
+          PREVIEW_IMAGE_SIDE,
+        );
+        this.#setImage(doc.image.name, prepared, picture.data);
+      } else {
+        await this.loadDemo();
+      }
+      const s = this.#store.getState();
+      let { customProfiles, profileId } = s;
+      if (doc.profile) {
+        profileId = doc.profile.id;
+        if (!findProfile(customProfiles, doc.profile.id)) {
+          customProfiles = [...customProfiles, doc.profile];
+          saveCustomProfiles(customProfiles);
+        }
+        saveActiveProfileId(profileId);
+      }
+      s.set({
+        params: doc.params,
+        autoHeight: doc.autoHeight,
+        printer: doc.printer,
+        light: doc.light,
+        customProfiles,
+        profileId,
+      });
+      // Separate update: the parameter change above clears notices.
+      s.set({ notice: `Opened project ${name}` });
+    } catch (error) {
+      set({ error: `Could not open ${name}: ${message(error)}` });
+    } finally {
+      set({ importing: false });
+    }
   }
 
   #onChange(): void {
@@ -208,8 +321,7 @@ export class BuildPipeline {
       }
       const p = tier.params;
       const shape = p.shape.kind === 'curved' ? `curved ${p.shape.arcDeg}deg` : p.shape.kind;
-      const name = this.#store.getState().image?.name ?? 'lithophane';
-      const base = name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-') || 'lithophane';
+      const base = safeBase(this.#store.getState().image?.name ?? 'lithophane', 'lithophane');
       const { positions, indices } = tier.result.mesh;
       const bytes =
         format === 'stl'

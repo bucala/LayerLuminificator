@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LITHOPHANE, LithophaneParamsSchema, estimateTriangles, gridSize } from './index';
+import {
+  BUILTIN_PROFILES,
+  DEFAULT_LITHOPHANE,
+  LithophaneParamsSchema,
+  PROJECT_FORMAT,
+  estimateTriangles,
+  gridSize,
+  migrateProject,
+} from './index';
 
 describe('LithophaneParamsSchema', () => {
   it('accepts the defaults', () => {
@@ -34,6 +42,40 @@ describe('grid helpers', () => {
     expect(gridSize(150, 0.15)).toBe(1001);
     expect(estimateTriangles({ widthMm: 150, heightMm: 100, pitch: 0.15 })).toBe(
       2 * 1000 * 667 + 4 * (1001 + 668),
+    );
+  });
+});
+
+describe('migrateProject', () => {
+  const doc = {
+    format: PROJECT_FORMAT,
+    version: 1,
+    savedAt: '2026-01-01T00:00:00.000Z',
+    params: DEFAULT_LITHOPHANE,
+    autoHeight: true,
+    printer: { nozzleMm: 0.4, layerHeightMm: 0.12 },
+    profile: BUILTIN_PROFILES[0],
+    light: { cct: 2700, intensity: 1.4 },
+    image: { name: 'cat.jpg', path: 'image/cat.jpg' },
+  };
+
+  it('accepts a current project unchanged', () => {
+    expect(migrateProject(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+  });
+
+  it('fills settings missing from older files with defaults', () => {
+    const { outline: _outline, ...older } = DEFAULT_LITHOPHANE;
+    const { curve: _curve, ...olderImage } = DEFAULT_LITHOPHANE.image;
+    const p = migrateProject({ ...doc, params: { ...older, image: olderImage } }).params;
+    expect(p.outline).toEqual({ kind: 'rect' });
+    expect(p.image.curve).toEqual([]);
+  });
+
+  it('rejects foreign, newer and damaged files with a readable message', () => {
+    expect(() => migrateProject({ hello: 1 })).toThrow(/not a LayerLuminificator project/);
+    expect(() => migrateProject({ ...doc, version: 2 })).toThrow(/newer version/);
+    expect(() => migrateProject({ ...doc, params: { ...doc.params, pitch: -1 } })).toThrow(
+      /damaged \(params\.pitch/,
     );
   });
 });

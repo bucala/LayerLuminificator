@@ -1,13 +1,23 @@
 import { create } from 'zustand';
 import {
+  BUILTIN_PROFILES,
   DEFAULT_LITHOPHANE,
   type EngineDiagnostics,
+  type PrintProfile,
+  type PrinterSettings,
   type LithophaneParams,
   type LithophaneResult,
   type PreparedImage,
 } from '@ll/schemas';
 import type { RenderMode, ViewportStats } from '@ll/viewport';
 import { type Bounds, normalizeParams } from './derive';
+import {
+  applyProfile,
+  findProfile,
+  loadActiveProfileId,
+  loadCustomProfiles,
+  printerOf,
+} from './profiles';
 
 export interface LoadedImage {
   /** Increments per import; part of the build cache key. */
@@ -15,6 +25,8 @@ export interface LoadedImage {
   name: string;
   prepared: PreparedImage;
   isDemo: boolean;
+  /** Original file bytes, kept for project files; `null` for the built-in sample. */
+  source: Uint8Array | null;
 }
 
 export interface TierResult {
@@ -54,6 +66,11 @@ export interface AppState {
   light: LightSettings;
   viewportStats: ViewportStats | null;
   diagnostics: EngineDiagnostics | null;
+  /** Nozzle and layer height of the active print profile (possibly edited). */
+  printer: PrinterSettings;
+  /** Profile the current settings started from. */
+  profileId: string;
+  customProfiles: PrintProfile[];
   set: (patch: Partial<AppState>) => void;
   /** Applies a parameter edit and re-derives dependent values. */
   update: (recipe: (p: LithophaneParams) => LithophaneParams) => void;
@@ -63,9 +80,13 @@ export interface AppState {
 const imageSize = (img: LoadedImage | null) =>
   img ? { width: img.prepared.preview.width, height: img.prepared.preview.height } : null;
 
+const customProfiles = loadCustomProfiles();
+const startProfile =
+  findProfile(customProfiles, loadActiveProfileId() ?? '') ?? (BUILTIN_PROFILES[0] as PrintProfile);
+
 export const useAppStore = create<AppState>((set, get) => ({
   image: null,
-  params: DEFAULT_LITHOPHANE,
+  params: applyProfile(DEFAULT_LITHOPHANE, startProfile),
   autoHeight: true,
   autoRefine: true,
   preview: null,
@@ -81,6 +102,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   light: { cct: 2700, intensity: 1.4 },
   viewportStats: null,
   diagnostics: null,
+  printer: printerOf(startProfile),
+  profileId: startProfile.id,
+  customProfiles,
   set: (patch) => set(patch),
   update: (recipe) => {
     const s = get();

@@ -1,4 +1,5 @@
 import {
+  type ArchiveEntry,
   LithophaneParamsSchema,
   ValidationReportSchema,
   type BuildOptions,
@@ -21,6 +22,8 @@ export type WasmBindings = Pick<
   | 'writeStl'
   | 'write3mf'
   | 'validateMesh'
+  | 'ArchiveWriter'
+  | 'readArchive'
 >;
 
 export interface EngineCore {
@@ -43,6 +46,8 @@ export interface EngineCore {
   writeStl(positions: Float32Array, indices: Uint32Array, header: string): Uint8Array;
   write3mf(positions: Float32Array, indices: Uint32Array, title: string): Uint8Array;
   validate(positions: Float32Array, indices: Uint32Array): ValidationReport;
+  packArchive(entries: ArchiveEntry[]): Uint8Array;
+  unpackArchive(bytes: Uint8Array): ArchiveEntry[];
 }
 
 /** Alpha as `a · 65535`, or `undefined` when every pixel is opaque. */
@@ -156,6 +161,26 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
     },
     writeStl: (positions, indices, header) => ll.writeStl(positions, indices, header),
     write3mf: (positions, indices, title) => ll.write3mf(positions, indices, title),
+    packArchive(entries) {
+      const writer = new ll.ArchiveWriter();
+      try {
+        for (const e of entries) writer.add(e.name, e.data);
+        return writer.finish();
+      } finally {
+        writer.free();
+      }
+    },
+    unpackArchive(bytes) {
+      const reader = ll.readArchive(bytes);
+      try {
+        return Array.from({ length: reader.length }, (_, i) => ({
+          name: reader.name(i) ?? '',
+          data: reader.take(i) ?? new Uint8Array(),
+        }));
+      } finally {
+        reader.free();
+      }
+    },
   };
 }
 

@@ -59,10 +59,11 @@ export function ExportPanel() {
   const notice = useAppStore((s) => s.notice);
   const exportFormat = useAppStore((s) => s.exportFormat);
   const set = useAppStore((s) => s.set);
+  const printer = useAppStore((s) => s.printer);
 
   const tier = final ?? preview;
   const v = final?.result.validation;
-  const hints = tier ? slicerHints(tier.params, v?.signedVolume ?? null) : [];
+  const hints = tier ? slicerHints(tier.params, v?.signedVolume ?? null, printer) : [];
 
   return (
     <Section title="Export">

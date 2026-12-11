@@ -234,15 +234,6 @@ export function ShapePanel() {
         unit="mm"
         onChange={(tMax) => update((p) => ({ ...p, mapping: { ...p.mapping, tMax } }))}
       />
-      <Slider
-        label="Transmission distance"
-        value={params.mapping.tdMm}
-        min={1}
-        max={6}
-        step={0.1}
-        unit="mm"
-        onChange={(tdMm) => update((p) => ({ ...p, mapping: { ...p.mapping, tdMm } }))}
-      />
       <Segmented
         label="Thickness mapping"
         options={[
