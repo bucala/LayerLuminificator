@@ -10,14 +10,17 @@ const PLA_DENSITY = 1.24;
 
 /** Print settings that suit lithophanes; generic across Bambu Studio, OrcaSlicer and PrusaSlicer. */
 export function slicerHints(p: LithophaneParams, volumeMm3: number | null): SlicerHint[] {
-  const upright = p.shape.kind === 'curved' || p.shape.orientation === 'upright';
+  const upright = p.shape.kind !== 'flat' || p.shape.orientation === 'upright';
+  const ring = p.shape.kind === 'lampshade';
   const walls = Math.max(3, Math.ceil((p.border.thicknessMm ?? p.mapping.tMax) / 0.42) + 1);
   const hints: SlicerHint[] = [
     {
       label: 'Orientation',
-      value: upright
-        ? 'Keep as exported: standing upright, picture facing the front'
-        : 'Keep as exported: flat on the bed, relief facing up',
+      value: ring
+        ? 'Keep as exported: standing on its bottom ring'
+        : upright
+          ? 'Keep as exported: standing upright, picture facing the front'
+          : 'Keep as exported: flat on the bed, relief facing up',
     },
     { label: 'Layer height', value: upright ? '0.12 mm (≤ 0.16 mm)' : '0.08–0.12 mm' },
     {
@@ -26,11 +29,16 @@ export function slicerHints(p: LithophaneParams, volumeMm3: number | null): Slic
     },
     { label: 'Wall generator', value: 'Arachne (handles thin, varying walls best)' },
     { label: 'Outer wall speed', value: '≤ 40 mm/s; minimum layer time 8 s' },
-    { label: 'Seam', value: 'Aligned or rear' },
+    {
+      label: 'Seam',
+      value: ring ? 'Aligned (the seam sits where the picture edges meet)' : 'Aligned or rear',
+    },
     { label: 'Supports', value: 'None' },
     { label: 'Filament', value: 'White or natural PLA; matte gives the smoothest glow' },
   ];
-  if (upright && p.base.heightMm <= 0) {
+  if (ring) {
+    hints.push({ label: 'Brim', value: 'Optional; the ring stands on its own' });
+  } else if (upright && p.base.heightMm <= 0) {
     hints.push({ label: 'Brim', value: '5–8 mm, the print is tall and thin' });
   }
   if (volumeMm3 !== null && volumeMm3 > 0) {

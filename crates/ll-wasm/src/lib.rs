@@ -226,3 +226,18 @@ pub fn validate_mesh(positions: Vec<f32>, indices: Vec<u32>) -> Result<JsValue, 
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(js_err)
 }
+
+/// Single-object 3MF package (millimetres, deflate-compressed).
+#[wasm_bindgen(js_name = write3mf)]
+pub fn write_3mf(positions: &[f32], indices: &[u32], title: &str) -> Result<Vec<u8>, JsError> {
+    check_buffers(positions.len(), indices.len())?;
+    let vertices = (positions.len() / 3) as u32;
+    if indices.iter().any(|&i| i >= vertices) {
+        return Err(JsError::new("index out of range"));
+    }
+    let meta = ll_export::ThreeMfMeta {
+        title,
+        application: "LayerLuminificator",
+    };
+    Ok(ll_export::write_3mf(positions, indices, &meta))
+}

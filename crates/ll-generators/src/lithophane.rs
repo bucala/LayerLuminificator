@@ -1,6 +1,11 @@
 use ll_core::Mesh;
-use ll_image::{ImageAdjust, LumaImage, ThicknessMapping, gaussian_blur, sample_grid, tone_grid};
-use ll_mesh::{ArcSurface, FlatSurface, Hole, SheetError, SheetInput, build_sheet, hole_patch};
+use ll_image::{
+    ImageAdjust, LumaImage, ThicknessMapping, gaussian_blur, sample_grid, tone_grid, unsharp_mask,
+};
+use ll_mesh::{
+    ArcSurface, FlatSurface, Hole, SheetError, SheetInput, TubeInput, TubeSurface, build_sheet,
+    build_tube, hole_patch,
+};
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -26,7 +31,24 @@ pub enum Shape {
     },
     /// Cylindrical arc, relief on the convex side. `width_mm` is the arc length.
     Curved { arc_deg: f64 },
+    /// Closed cylinder or frustum standing on its bottom edge. Diameters are
+    /// of the back surface (the outside when `relief_inside`); `height_mm` is
+    /// the vertical height and `width_mm` is ignored (the picture wraps the
+    /// whole circumference). The border becomes solid rings at both ends.
+    Lampshade {
+        top_diameter_mm: f64,
+        bottom_diameter_mm: f64,
+        #[serde(default = "default_true")]
+        relief_inside: bool,
+    },
 }
+
+fn default_true() -> bool {
+    true
+}
+
+/// Steepest lampshade wall, from vertical, that still prints without supports.
+pub const MAX_LAMPSHADE_TAPER_DEG: f64 = 40.0;
 
 /// Constant-thickness frame around the picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
@@ -186,7 +208,112 @@ fn validate(p: &LithophaneParams) -> Result<(), GenerateError> {
             "arc angle must be between 5 and {MAX_ARC_DEG} degrees"
         )));
     }
+    if let Shape::Lampshade {
+        top_diameter_mm: dt,
+        bottom_diameter_mm: db,
+        ..
+    } = p.shape
+    {
+        if !((20.0..=500.0).contains(&dt) && (20.0..=500.0).contains(&db)) {
+            return Err(invalid("lampshade diameters must be between 20 and 500 mm"));
+        }
+        let taper = ((dt - db).abs() * 0.5).atan2(p.height_mm).to_degrees();
+        if taper > MAX_LAMPSHADE_TAPER_DEG {
+            return Err(invalid(format!(
+                "lampshade taper is {taper:.0}°, at most {MAX_LAMPSHADE_TAPER_DEG:.0}° prints without supports"
+            )));
+        }
+        if 2.0 * p.border.width_mm >= p.height_mm {
+            return Err(invalid("rings leave no room for the picture"));
+        }
+    }
     Ok(())
+}
+
+fn tube_surface(p: &LithophaneParams) -> Option<TubeSurface> {
+    match p.shape {
+        Shape::Lampshade {
+            top_diameter_mm,
+            bottom_diameter_mm,
+            relief_inside,
+        } => Some(TubeSurface {
+            r_bottom: bottom_diameter_mm * 0.5,
+            r_top: top_diameter_mm * 0.5,
+            height: p.height_mm,
+            relief_inside,
+        }),
+        _ => None,
+    }
+}
+
+/// Nodes around a lampshade: the mean circumference at the requested pitch.
+pub fn lampshade_columns(surface: &TubeSurface, pitch: f64) -> usize {
+    let mean = std::f64::consts::PI * (surface.r_bottom + surface.r_top);
+    ((mean / pitch).round() as usize).max(24)
+}
+
+fn prepare_tube_fields(
+    img: &LumaImage,
+    p: &LithophaneParams,
+    surface: &TubeSurface,
+) -> Result<Fields, GenerateError> {
+    let slant = surface.slant_length();
+    let h = grid_size(slant, p.pitch);
+    let pitch = slant / (h - 1) as f64;
+    let w = lampshade_columns(surface, p.pitch);
+    let ring = (p.border.width_mm / pitch).round() as usize;
+    let (j0, j1) = (ring, h - 1 - ring);
+    if j1 < j0 + 1 {
+        return Err(invalid("rings leave no room for the picture"));
+    }
+    let ih = j1 - j0 + 1;
+    // Sample one extra column so the picture's left and right edges meet at the seam.
+    let wide = sample_grid(img, &p.image, w + 1, ih);
+    let mut grey: Vec<f32> = wide
+        .chunks_exact(w + 1)
+        .flat_map(|row| row[..w].iter().copied())
+        .collect();
+    finish_grey(&mut grey, w, ih, p);
+    let processed: Vec<u8> = grey.iter().map(|&g| (g * 255.0).round() as u8).collect();
+    p.mapping.map_in_place(&mut grey);
+    if surface.min_radius(p.mapping.t_max.max(frame_thickness(p) as f64)) < 2.0 {
+        return Err(invalid("lampshade is too narrow for its thickness"));
+    }
+
+    let frame = frame_thickness(p);
+    let mut top = vec![frame; w * h];
+    for j in 0..ih {
+        let row = &mut top[(j0 + j) * w..(j0 + j + 1) * w];
+        row.copy_from_slice(&grey[j * w..(j + 1) * w]);
+        // Seen through the outer skin, the inside relief would read mirrored.
+        if surface.relief_inside {
+            row.reverse();
+        }
+    }
+    Ok(Fields {
+        width: w,
+        height: h,
+        pitch,
+        top,
+        back_rows: vec![0.0; h],
+        holes: Vec::new(),
+        processed,
+        processed_width: w,
+        processed_height: ih,
+    })
+}
+
+/// Tone, sharpening and smoothing on the sampled grid (perceptual grey).
+fn finish_grey(grey: &mut [f32], w: usize, h: usize, p: &LithophaneParams) {
+    tone_grid(grey, &p.image);
+    unsharp_mask(
+        grey,
+        w,
+        h,
+        p.image.sharpen_radius_mm / p.pitch,
+        p.image.sharpen_amount,
+    );
+    gaussian_blur(grey, w, h, p.image.smoothing_mm / p.pitch);
 }
 
 fn frame_thickness(p: &LithophaneParams) -> f32 {
@@ -197,6 +324,9 @@ fn frame_thickness(p: &LithophaneParams) -> f32 {
 /// (and later cache) the image stage on its own.
 pub fn prepare_fields(img: &LumaImage, p: &LithophaneParams) -> Result<Fields, GenerateError> {
     validate(p)?;
+    if let Some(surface) = tube_surface(p) {
+        return prepare_tube_fields(img, p, &surface);
+    }
     let (w, h) = (
         grid_size(p.width_mm, p.pitch),
         grid_size(p.height_mm, p.pitch),
@@ -216,8 +346,7 @@ pub fn prepare_fields(img: &LumaImage, p: &LithophaneParams) -> Result<Fields, G
     let (iw, ih) = (i1 - i0 + 1, j1 - j0 + 1);
 
     let mut grey = sample_grid(img, &p.image, iw, ih);
-    tone_grid(&mut grey, &p.image);
-    gaussian_blur(&mut grey, iw, ih, p.image.smoothing_mm / p.pitch);
+    finish_grey(&mut grey, iw, ih, p);
     let processed: Vec<u8> = grey.iter().map(|&g| (g * 255.0).round() as u8).collect();
     p.mapping.map_in_place(&mut grey);
 
@@ -310,6 +439,19 @@ pub fn build_mesh(fields: &Fields, p: &LithophaneParams) -> Result<Mesh, Generat
                 return Err(invalid("arc radius is too small for the base depth"));
             }
             build_sheet(&input, &ArcSurface { radius, width })?
+        }
+        Shape::Lampshade { .. } => {
+            let surface = tube_surface(p).expect("lampshade has a tube surface");
+            build_tube(
+                &TubeInput {
+                    columns: fields.width,
+                    rows: fields.height,
+                    pitch: fields.pitch,
+                    top: &fields.top,
+                    back_cell_mm: BACK_CELL_MM,
+                },
+                &surface,
+            )?
         }
     };
     mesh.center_on_bed();
@@ -411,6 +553,58 @@ mod tests {
     }
 
     #[test]
+    fn lampshade_is_a_closed_ring() {
+        for (shape, outer) in [
+            (
+                r#"{ "kind": "lampshade", "topDiameterMm": 60, "bottomDiameterMm": 60 }"#,
+                60.0,
+            ),
+            (
+                r#"{ "kind": "lampshade", "topDiameterMm": 50, "bottomDiameterMm": 70, "reliefInside": false }"#,
+                70.0 + 2.0 * 3.0 / 10f64.atan2(40.0).cos(),
+            ),
+        ] {
+            let p = with(&format!(
+                r#"{{ "shape": {shape}, "heightMm": 40, "pitch": 0.5, "border": {{ "widthMm": 3 }} }}"#
+            ));
+            let (f, m) = generate(&p);
+            let r = validate(&m);
+            assert!(r.is_watertight, "{r:?}");
+            assert_eq!(r.genus, Some(1));
+            let (min, max) = m.bounds().unwrap();
+            assert!(min.z.abs() < 1e-6 && (max.z - 40.0).abs() < 1e-3);
+            assert!(
+                (max.x - min.x - outer).abs() < 0.05,
+                "{} vs {outer}",
+                max.x - min.x
+            );
+            assert_eq!(f.processed_width, f.width);
+        }
+    }
+
+    #[test]
+    fn lampshade_seam_is_continuous_and_unmirrored() {
+        // Left half black, right half white: seen from outside, black must be on
+        // the viewer's left, i.e. at lower angles when walking counter-clockwise.
+        let p = with(
+            r#"{ "shape": { "kind": "lampshade", "topDiameterMm": 40, "bottomDiameterMm": 40 }, "heightMm": 30, "pitch": 0.5 }"#,
+        );
+        let img = LumaImage::new(2, 1, vec![0, 65535]).unwrap();
+        let f = prepare_fields(&img, &p).unwrap();
+        let mid = f.height / 2 * f.width;
+        let w = f.width;
+        // relief_inside reverses columns; column w-1-c holds picture column c.
+        assert!(
+            f.top[mid + w - 1 - w / 8] > 2.5,
+            "picture left (black) is thick"
+        );
+        assert!(
+            f.top[mid + w - 1 - 7 * w / 8] < 1.2,
+            "picture right (white) is thin"
+        );
+    }
+
+    #[test]
     fn rejects_bad_parameters() {
         let img = demo_image(64, 48);
         for extra in [
@@ -419,6 +613,8 @@ mod tests {
             r#"{ "shape": { "kind": "curved", "arcDeg": 270 } }"#,
             r#"{ "holes": { "count": 3 } }"#,
             r#"{ "holes": { "count": 1, "diameterMm": 4, "offsetMm": 0.5 } }"#,
+            r#"{ "shape": { "kind": "lampshade", "topDiameterMm": 20, "bottomDiameterMm": 200 } }"#,
+            r#"{ "shape": { "kind": "lampshade", "topDiameterMm": 60, "bottomDiameterMm": 60 }, "border": { "widthMm": 20 } }"#,
         ] {
             let p = with(extra);
             assert!(prepare_fields(&img, &p).is_err(), "{extra} should fail");

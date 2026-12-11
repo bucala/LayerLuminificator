@@ -1,6 +1,7 @@
 use serde::Deserialize;
 
 use crate::color::{linear_to_srgb, srgb_to_linear};
+use crate::curve::{curve_lut, is_identity};
 use crate::luma::{LumaImage, Pyramid};
 
 /// Crop rectangle in normalised coordinates of the rotated canvas.
@@ -43,6 +44,13 @@ pub struct ImageAdjust {
     pub contrast: f64,
     /// Exponent on the perceptual value; > 1 darkens mid-tones.
     pub gamma: f64,
+    /// Tone curve control points (x, y in `[0, 1]`, perceptual), applied after
+    /// gamma. Empty means identity.
+    pub curve: Vec<[f64; 2]>,
+    /// Unsharp-mask strength; 0 disables sharpening.
+    pub sharpen_amount: f64,
+    /// Unsharp-mask radius (sigma) in millimetres.
+    pub sharpen_radius_mm: f64,
     /// Gaussian smoothing radius (sigma) in millimetres.
     pub smoothing_mm: f64,
 }
@@ -58,6 +66,9 @@ impl Default for ImageAdjust {
             brightness: 0.0,
             contrast: 1.0,
             gamma: 1.0,
+            curve: Vec::new(),
+            sharpen_amount: 0.0,
+            sharpen_radius_mm: 0.5,
             smoothing_mm: 0.0,
         }
     }
@@ -143,7 +154,7 @@ pub fn sample_grid(img: &LumaImage, adjust: &ImageAdjust, gw: usize, gh: usize) 
 }
 
 /// Converts linear luminance to perceptual values and applies invert,
-/// brightness, contrast and gamma. Output is clamped to `[0, 1]`.
+/// brightness, contrast, gamma and the tone curve. Output is clamped to `[0, 1]`.
 pub fn tone_grid(linear: &mut [f32], adjust: &ImageAdjust) {
     let (b, c, g) = (
         adjust.brightness as f32,
@@ -161,6 +172,16 @@ pub fn tone_grid(linear: &mut [f32], adjust: &ImageAdjust) {
             p = p.powf(g);
         }
         *v = p.clamp(0.0, 1.0);
+    }
+    if !is_identity(&adjust.curve) {
+        const N: usize = 4096;
+        let lut = curve_lut(&adjust.curve, N);
+        for v in linear.iter_mut() {
+            let x = *v * N as f32;
+            let k = (x as usize).min(N - 1);
+            let f = x - k as f32;
+            *v = lut[k] * (1.0 - f) + lut[k + 1] * f;
+        }
     }
 }
 
@@ -285,5 +306,16 @@ mod tests {
             },
         );
         assert!((v[0] - 0.25).abs() < 1e-3);
+
+        // A curve that lifts mid-tones.
+        let mut v = vec![srgb_to_linear(0.5), 0.0, 1.0];
+        tone_grid(
+            &mut v,
+            &ImageAdjust {
+                curve: vec![[0.0, 0.0], [0.5, 0.7], [1.0, 1.0]],
+                ..Default::default()
+            },
+        );
+        assert!((v[0] - 0.7).abs() < 1e-3 && v[1].abs() < 1e-6 && (v[2] - 1.0).abs() < 1e-6);
     }
 }

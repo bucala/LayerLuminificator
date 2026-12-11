@@ -1,6 +1,7 @@
 import { DEFAULT_IMAGE_ADJUST } from '@ll/schemas';
 import { Button, Section, Segmented, Slider, Toggle } from './controls';
 import { CropEditor } from './imageEditor';
+import { ToneCurveEditor } from './toneCurveEditor';
 import { useServices } from './services';
 import { useAppStore } from './store';
 
@@ -99,6 +100,26 @@ export function ImagePanel() {
         step={0.01}
         format={(v) => v.toFixed(2)}
         onChange={(gamma) => setImage({ gamma })}
+      />
+      <ToneCurveEditor curve={adj.curve} onChange={(curve) => setImage({ curve })} />
+      <Slider
+        label="Sharpen"
+        value={adj.sharpenAmount}
+        min={0}
+        max={3}
+        step={0.05}
+        format={(v) => (v === 0 ? 'off' : v.toFixed(2))}
+        onChange={(sharpenAmount) => setImage({ sharpenAmount })}
+      />
+      <Slider
+        label="Sharpen radius"
+        value={adj.sharpenRadiusMm}
+        min={0.1}
+        max={3}
+        step={0.05}
+        unit="mm"
+        disabled={adj.sharpenAmount === 0}
+        onChange={(sharpenRadiusMm) => setImage({ sharpenRadiusMm })}
       />
       <Slider
         label="Smoothing"

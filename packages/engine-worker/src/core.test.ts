@@ -66,6 +66,17 @@ describe('createEngineCore', () => {
     expect(stl.length).toBe(84 + 50);
   });
 
+  it('writes a 3MF package for a lithophane', () => {
+    const engine = createEngineCore(ll);
+    const img = engine.demoImage(120, 80, 32);
+    const r = engine.buildLithophane(img.full, small);
+    const bytes = engine.write3mf(r.mesh.positions, r.mesh.indices, 'test');
+    expect(Array.from(bytes.subarray(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    expect(() =>
+      engine.write3mf(new Float32Array([0, 0, 0]), new Uint32Array([0, 0, 1]), 'bad'),
+    ).toThrow();
+  });
+
   it('detects a broken mesh', () => {
     const engine = createEngineCore(ll);
     const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);

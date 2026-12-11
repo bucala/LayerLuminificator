@@ -85,6 +85,11 @@ const api: EngineApi = {
     const bytes = engine.writeStl(positions, indices, header);
     return Comlink.transfer(bytes, [bytes.buffer]);
   },
+  async write3mf(positions, indices, title) {
+    const engine = await ready;
+    const bytes = engine.write3mf(positions, indices, title);
+    return Comlink.transfer(bytes, [bytes.buffer]);
+  },
   async manifoldSpike() {
     return runManifoldSpike(await ready, loadManifold);
   },

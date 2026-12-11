@@ -25,6 +25,11 @@ export const ImageAdjustSchema = z.object({
   brightness: z.number().min(-1).max(1),
   contrast: z.number().min(0).max(4),
   gamma: z.number().min(0.1).max(5),
+  /** Tone curve control points (perceptual x → y), applied after gamma; empty = identity. */
+  curve: z.array(z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])).max(16),
+  /** Unsharp-mask strength; 0 disables sharpening. */
+  sharpenAmount: z.number().min(0).max(5),
+  sharpenRadiusMm: z.number().min(0.05).max(5),
   smoothingMm: z.number().min(0).max(3),
 });
 export type ImageAdjust = z.infer<typeof ImageAdjustSchema>;
@@ -47,6 +52,13 @@ export type ThicknessMapping = z.infer<typeof ThicknessMappingSchema>;
 export const ShapeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('flat'), orientation: z.enum(['upright', 'lying']) }),
   z.object({ kind: z.literal('curved'), arcDeg: z.number().min(5).max(180) }),
+  /** Closed ring; diameters of the back (outer when `reliefInside`) surface. */
+  z.object({
+    kind: z.literal('lampshade'),
+    topDiameterMm: z.number().min(20).max(500),
+    bottomDiameterMm: z.number().min(20).max(500),
+    reliefInside: z.boolean(),
+  }),
 ]);
 export type Shape = z.infer<typeof ShapeSchema>;
 export type ShapeKind = Shape['kind'];
@@ -73,7 +85,8 @@ export const BaseSchema = z.object({
 /** Mirrors `ll_generators::LithophaneParams`. */
 export const LithophaneParamsSchema = z.object({
   shape: ShapeSchema,
-  widthMm: z.number().min(5).max(500),
+  /** For lampshades: the mean circumference (derived from the diameters). */
+  widthMm: z.number().min(5).max(1600),
   heightMm: z.number().min(5).max(500),
   /** Node spacing (print resolution) in mm. */
   pitch: z.number().min(0.05).max(2),
@@ -94,6 +107,9 @@ export const DEFAULT_IMAGE_ADJUST: ImageAdjust = {
   brightness: 0,
   contrast: 1,
   gamma: 1,
+  curve: [],
+  sharpenAmount: 0,
+  sharpenRadiusMm: 0.5,
   smoothingMm: 0.1,
 };
 
@@ -234,5 +250,6 @@ export interface EngineApi {
     options?: BuildOptions,
   ): Promise<LithophaneResult>;
   writeStl(positions: Float32Array, indices: Uint32Array, header: string): Promise<Uint8Array>;
+  write3mf(positions: Float32Array, indices: Uint32Array, title: string): Promise<Uint8Array>;
   manifoldSpike(): Promise<ManifoldSpikeResult>;
 }

@@ -13,8 +13,15 @@ export function ShapePanel() {
     update((p) => ({
       ...p,
       shape:
-        k === 'curved' ? { kind: 'curved', arcDeg: 120 } : { kind: 'flat', orientation: 'upright' },
+        k === 'curved'
+          ? { kind: 'curved', arcDeg: 120 }
+          : k === 'lampshade'
+            ? { kind: 'lampshade', topDiameterMm: 80, bottomDiameterMm: 80, reliefInside: true }
+            : { kind: 'flat', orientation: 'upright' },
     }));
+  const shade = params.shape.kind === 'lampshade' ? params.shape : null;
+  const setShade = (patch: Partial<NonNullable<typeof shade>>) =>
+    update((p) => (p.shape.kind === 'lampshade' ? { ...p, shape: { ...p.shape, ...patch } } : p));
 
   return (
     <Section title="Shape">
@@ -22,19 +29,48 @@ export function ShapePanel() {
         options={[
           { value: 'flat', label: 'Flat' },
           { value: 'curved', label: 'Curved' },
+          { value: 'lampshade', label: 'Lampshade' },
         ]}
         value={kind}
         onChange={setKind}
       />
-      <Slider
-        label="Width"
-        value={params.widthMm}
-        min={20}
-        max={300}
-        step={1}
-        unit="mm"
-        onChange={(widthMm) => update((p) => ({ ...p, widthMm }))}
-      />
+      {shade ? (
+        <>
+          <Slider
+            label="Top diameter"
+            value={shade.topDiameterMm}
+            min={30}
+            max={250}
+            step={1}
+            unit="mm"
+            onChange={(topDiameterMm) => setShade({ topDiameterMm })}
+          />
+          <Slider
+            label="Bottom diameter"
+            value={shade.bottomDiameterMm}
+            min={30}
+            max={250}
+            step={1}
+            unit="mm"
+            onChange={(bottomDiameterMm) => setShade({ bottomDiameterMm })}
+          />
+          <Toggle
+            label="Relief inside (smooth outer surface)"
+            checked={shade.reliefInside}
+            onChange={(reliefInside) => setShade({ reliefInside })}
+          />
+        </>
+      ) : (
+        <Slider
+          label="Width"
+          value={params.widthMm}
+          min={20}
+          max={300}
+          step={1}
+          unit="mm"
+          onChange={(widthMm) => update((p) => ({ ...p, widthMm }))}
+        />
+      )}
       <Slider
         label={autoHeight ? 'Height (from crop)' : 'Height'}
         value={params.heightMm}
@@ -81,7 +117,7 @@ export function ShapePanel() {
         />
       )}
       <Slider
-        label="Frame width"
+        label={shade ? 'Ring height (top and bottom)' : 'Frame width'}
         value={params.border.widthMm}
         min={0}
         max={10}
@@ -89,36 +125,42 @@ export function ShapePanel() {
         unit="mm"
         onChange={(widthMm) => update((p) => ({ ...p, border: { ...p.border, widthMm } }))}
       />
-      <Segmented
-        label="Hanging holes"
-        options={[
-          { value: 0, label: 'None' },
-          { value: 1, label: '1' },
-          { value: 2, label: '2' },
-        ]}
-        value={params.holes.count}
-        onChange={(count) => update((p) => ({ ...p, holes: { ...p.holes, count } }))}
-      />
-      {params.holes.count > 0 && (
-        <Slider
-          label="Hole diameter"
-          value={params.holes.diameterMm}
-          min={2}
-          max={8}
-          step={0.5}
-          unit="mm"
-          onChange={(diameterMm) => update((p) => ({ ...p, holes: { ...p.holes, diameterMm } }))}
-        />
+      {!shade && (
+        <>
+          <Segmented
+            label="Hanging holes"
+            options={[
+              { value: 0, label: 'None' },
+              { value: 1, label: '1' },
+              { value: 2, label: '2' },
+            ]}
+            value={params.holes.count}
+            onChange={(count) => update((p) => ({ ...p, holes: { ...p.holes, count } }))}
+          />
+          {params.holes.count > 0 && (
+            <Slider
+              label="Hole diameter"
+              value={params.holes.diameterMm}
+              min={2}
+              max={8}
+              step={0.5}
+              unit="mm"
+              onChange={(diameterMm) =>
+                update((p) => ({ ...p, holes: { ...p.holes, diameterMm } }))
+              }
+            />
+          )}
+          <Slider
+            label="Stand base"
+            value={params.base.heightMm}
+            min={0}
+            max={15}
+            step={1}
+            unit="mm"
+            onChange={(heightMm) => update((p) => ({ ...p, base: { ...p.base, heightMm } }))}
+          />
+        </>
       )}
-      <Slider
-        label="Stand base"
-        value={params.base.heightMm}
-        min={0}
-        max={15}
-        step={1}
-        unit="mm"
-        onChange={(heightMm) => update((p) => ({ ...p, base: { ...p.base, heightMm } }))}
-      />
       <Slider
         label="Min thickness (brightest)"
         value={params.mapping.tMin}

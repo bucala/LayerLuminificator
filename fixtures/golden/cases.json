@@ -37,5 +37,41 @@
       "base": { "heightMm": 5, "frontMm": 3, "backMm": 3 },
       "image": { "contrast": 1.2, "gamma": 0.9, "smoothingMm": 0.3, "mirror": true }
     }
+  },
+  {
+    "name": "lampshade-frustum",
+    "kind": "lithophane",
+    "image": { "width": 900, "height": 400 },
+    "params": {
+      "shape": {
+        "kind": "lampshade",
+        "topDiameterMm": 50,
+        "bottomDiameterMm": 70,
+        "reliefInside": true
+      },
+      "widthMm": 188.5,
+      "heightMm": 60,
+      "pitch": 0.3,
+      "border": { "widthMm": 4 }
+    }
+  },
+  {
+    "name": "flat-curve-sharpen",
+    "kind": "lithophane",
+    "image": { "width": 800, "height": 600 },
+    "params": {
+      "widthMm": 60,
+      "heightMm": 45,
+      "pitch": 0.2,
+      "image": {
+        "curve": [
+          [0, 0.05],
+          [0.4, 0.55],
+          [1, 1]
+        ],
+        "sharpenAmount": 1.2,
+        "sharpenRadiusMm": 0.6
+      }
+    }
   }
 ]

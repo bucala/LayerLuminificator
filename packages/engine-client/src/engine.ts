@@ -29,6 +29,13 @@ export interface EngineClient {
     header: string,
     signal?: AbortSignal,
   ): Promise<Uint8Array>;
+  /** Single-object 3MF package; mesh buffers are copied like `writeStl`. */
+  write3mf(
+    positions: Float32Array,
+    indices: Uint32Array,
+    title: string,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array>;
   manifoldSpike(): Promise<ManifoldSpikeResult>;
   dispose(): void;
 }
@@ -67,6 +74,8 @@ export function createEngineClient(
       ),
     writeStl: (positions, indices, header, signal) =>
       pool.run((api) => api.writeStl(positions, indices, header), signal),
+    write3mf: (positions, indices, title, signal) =>
+      pool.run((api) => api.write3mf(positions, indices, title), signal),
     manifoldSpike: () => pool.run((api) => api.manifoldSpike()),
     dispose: () => pool.terminate(),
   };

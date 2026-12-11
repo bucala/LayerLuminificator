@@ -57,6 +57,7 @@ export function ExportPanel() {
   const autoRefine = useAppStore((s) => s.autoRefine);
   const error = useAppStore((s) => s.error);
   const notice = useAppStore((s) => s.notice);
+  const exportFormat = useAppStore((s) => s.exportFormat);
   const set = useAppStore((s) => s.set);
 
   const tier = final ?? preview;
@@ -115,17 +116,26 @@ export function ExportPanel() {
         checked={autoRefine}
         onChange={(on) => set({ autoRefine: on })}
       />
+      <Segmented
+        label="File format"
+        options={[
+          { value: '3mf', label: '3MF', title: 'Compact, millimetre units; all current slicers' },
+          { value: 'stl', label: 'STL', title: 'Binary STL; works everywhere' },
+        ]}
+        value={exportFormat}
+        onChange={(f) => set({ exportFormat: f })}
+      />
       <div className="flex gap-2">
         <Button onClick={() => void pipeline.refine()} disabled={finalBusy} className="flex-1">
           {finalBusy ? 'Refining…' : 'Refine now'}
         </Button>
         <Button
           primary
-          onClick={() => void pipeline.exportStl(platform)}
+          onClick={() => void pipeline.exportMesh(platform, exportFormat)}
           disabled={exporting || finalBusy}
           className="flex-1"
         >
-          {exporting ? 'Exporting…' : 'Export STL'}
+          {exporting ? 'Exporting…' : `Export ${exportFormat.toUpperCase()}`}
         </Button>
       </div>
       <Notice error={error} notice={notice} />

@@ -27,6 +27,8 @@ export interface TierResult {
   bounds: Bounds;
 }
 
+export type ExportFormat = 'stl' | '3mf';
+
 export interface LightSettings {
   cct: number;
   intensity: number;
@@ -44,6 +46,7 @@ export interface AppState {
   previewBusy: boolean;
   finalBusy: boolean;
   exporting: boolean;
+  exportFormat: ExportFormat;
   importing: boolean;
   error: string | null;
   notice: string | null;
@@ -70,6 +73,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   previewBusy: false,
   finalBusy: false,
   exporting: false,
+  exportFormat: '3mf',
   importing: false,
   error: null,
   notice: null,

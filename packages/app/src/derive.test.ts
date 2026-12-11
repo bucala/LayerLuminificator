@@ -41,6 +41,31 @@ describe('normalizeParams', () => {
   });
 });
 
+describe('lampshade', () => {
+  const shade = {
+    ...DEFAULT_LITHOPHANE,
+    shape: {
+      kind: 'lampshade' as const,
+      topDiameterMm: 80,
+      bottomDiameterMm: 100,
+      reliefInside: true,
+    },
+    border: { widthMm: 4, thicknessMm: null },
+  };
+
+  it('wraps the mean circumference and sizes the height from the picture', () => {
+    const n = normalizeParams(shade, img, true);
+    expect(n.widthMm).toBe(282.7);
+    // 282.7 / 1.5 = 188.47 plus two 4 mm rings.
+    expect(n.heightMm).toBe(196.5);
+  });
+
+  it('crops the picture to the band when the height is fixed', () => {
+    const n = normalizeParams({ ...shade, heightMm: 108 }, img, false);
+    expect(cropAspect(img, n.image)).toBeCloseTo(282.7 / 100, 4);
+  });
+});
+
 describe('helpers', () => {
   it('fitCropToAspect stays inside the picture', () => {
     const c = fitCropToAspect({ x: 0.8, y: 0.8, w: 0.2, h: 0.2 }, 0.5, { width: 100, height: 100 });

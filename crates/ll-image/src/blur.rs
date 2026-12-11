@@ -40,9 +40,34 @@ pub fn gaussian_blur(data: &mut [f32], width: usize, height: usize, sigma: f64) 
     }
 }
 
+/// Unsharp mask in place: `v + amount · (v − blur(v))`, clamped to `[0, 1]`.
+/// `sigma` is in grid nodes.
+pub fn unsharp_mask(data: &mut [f32], width: usize, height: usize, sigma: f64, amount: f64) {
+    if amount <= 0.0 || sigma < 0.3 {
+        return;
+    }
+    let mut blurred = data.to_vec();
+    gaussian_blur(&mut blurred, width, height, sigma);
+    let a = amount as f32;
+    for (v, b) in data.iter_mut().zip(&blurred) {
+        *v = (*v + a * (*v - b)).clamp(0.0, 1.0);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsharp_increases_edge_contrast() {
+        let (w, h) = (20, 4);
+        let mut d: Vec<f32> = (0..w * h)
+            .map(|k| if k % w < 10 { 0.3 } else { 0.7 })
+            .collect();
+        unsharp_mask(&mut d, w, h, 1.5, 1.0);
+        assert!(d[9] < 0.3 && d[10] > 0.7, "{:?}", &d[..w]);
+        assert!((d[0] - 0.3).abs() < 1e-4, "flat regions unchanged");
+    }
 
     #[test]
     fn preserves_constant_and_mean() {

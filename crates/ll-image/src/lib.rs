@@ -10,11 +10,13 @@
 mod adjust;
 mod blur;
 mod color;
+mod curve;
 mod luma;
 mod mapping;
 
 pub use adjust::{CropRect, ImageAdjust, sample_grid, tone_grid};
-pub use blur::gaussian_blur;
+pub use blur::{gaussian_blur, unsharp_mask};
 pub use color::{linear_to_srgb, srgb_to_linear};
+pub use curve::curve_lut;
 pub use luma::{LumaImage, luminance_from_rgba};
 pub use mapping::{MappingMode, ThicknessMapping};

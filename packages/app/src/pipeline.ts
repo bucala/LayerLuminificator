@@ -1,8 +1,8 @@
 import { isAbortError, LatestOnly, type EngineClient } from '@ll/engine-client';
-import type { PlatformAdapter } from '@ll/platform';
+import type { FileTypeFilter, PlatformAdapter } from '@ll/platform';
 import { DEFAULT_IMAGE_ADJUST, LithophaneParamsSchema, type LithophaneParams } from '@ll/schemas';
 import { meshBounds, previewParams } from './derive';
-import { buildKey, useAppStore, type TierResult } from './store';
+import { buildKey, useAppStore, type ExportFormat, type TierResult } from './store';
 
 /** Longest side kept from imported pictures; enough for 0.1 mm pitch at 400 mm. */
 export const MAX_IMAGE_SIDE = 4096;
@@ -11,7 +11,14 @@ export const PREVIEW_IMAGE_SIDE = 768;
 /** Idle time after the last edit before the full-resolution mesh is built. */
 export const REFINE_DELAY_MS = 700;
 
-const STL_FILTER = { description: 'STL mesh', mime: 'model/stl', extensions: ['stl'] };
+const FILTERS = {
+  stl: { description: 'STL mesh', mime: 'model/stl', extensions: ['stl'] },
+  '3mf': {
+    description: '3MF model',
+    mime: 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml',
+    extensions: ['3mf'],
+  },
+} satisfies Record<ExportFormat, FileTypeFilter>;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -188,7 +195,7 @@ export class BuildPipeline {
     }
   }
 
-  async exportStl(platform: PlatformAdapter): Promise<void> {
+  async exportMesh(platform: PlatformAdapter, format: ExportFormat): Promise<void> {
     const { set } = this.#store.getState();
     set({ exporting: true, error: null, notice: null });
     try {
@@ -200,14 +207,20 @@ export class BuildPipeline {
         return;
       }
       const p = tier.params;
-      const shape = p.shape.kind === 'curved' ? `curved ${p.shape.arcDeg}deg` : 'flat';
-      const header = `LayerLuminificator ${shape} ${p.widthMm}x${p.heightMm}mm`;
-      const { positions, indices } = tier.result.mesh;
-      const bytes = await this.#engine.writeStl(positions, indices, header);
+      const shape = p.shape.kind === 'curved' ? `curved ${p.shape.arcDeg}deg` : p.shape.kind;
       const name = this.#store.getState().image?.name ?? 'lithophane';
       const base = name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-') || 'lithophane';
-      const file = `${base}-${p.shape.kind}-${Math.round(p.widthMm)}x${Math.round(p.heightMm)}.stl`;
-      const saved = await platform.saveFile(bytes, file, STL_FILTER);
+      const { positions, indices } = tier.result.mesh;
+      const bytes =
+        format === 'stl'
+          ? await this.#engine.writeStl(
+              positions,
+              indices,
+              `LayerLuminificator ${shape} ${p.widthMm}x${p.heightMm}mm`,
+            )
+          : await this.#engine.write3mf(positions, indices, `${base} (${shape} lithophane)`);
+      const file = `${base}-${p.shape.kind}-${Math.round(p.widthMm)}x${Math.round(p.heightMm)}.${format}`;
+      const saved = await platform.saveFile(bytes, file, FILTERS[format]);
       if (saved.saved) {
         const mb = (bytes.length / 1e6).toFixed(1);
         set({ notice: `Saved ${saved.path ?? file} (${mb} MB)` });

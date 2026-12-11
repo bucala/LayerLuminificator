@@ -25,6 +25,9 @@ js-sys = "0.3"
 serde-wasm-bindgen = "0.6"
 console_error_panic_hook = "0.1"
 proptest = "1"
+miniz_oxide = "0.9"
+crc32fast = { version = "1.5", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [profile.release]
 opt-level = 3

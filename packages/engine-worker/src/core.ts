@@ -19,6 +19,7 @@ export type WasmBindings = Pick<
   | 'demoImage'
   | 'buildLithophane'
   | 'writeStl'
+  | 'write3mf'
   | 'validateMesh'
 >;
 
@@ -40,6 +41,7 @@ export interface EngineCore {
     options?: BuildOptions,
   ): LithophaneResult;
   writeStl(positions: Float32Array, indices: Uint32Array, header: string): Uint8Array;
+  write3mf(positions: Float32Array, indices: Uint32Array, title: string): Uint8Array;
   validate(positions: Float32Array, indices: Uint32Array): ValidationReport;
 }
 
@@ -124,6 +126,7 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
       };
     },
     writeStl: (positions, indices, header) => ll.writeStl(positions, indices, header),
+    write3mf: (positions, indices, title) => ll.write3mf(positions, indices, title),
   };
 }
 

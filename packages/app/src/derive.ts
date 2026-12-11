@@ -23,8 +23,25 @@ export function cropAspect(img: Size, adjust: ImageAdjust): number {
   return (adjust.crop.w * c.width) / (adjust.crop.h * c.height);
 }
 
+/** Mean circumference of a lampshade, which the picture wraps. */
+export function lampshadeCircumference(p: LithophaneParams): number | null {
+  if (p.shape.kind !== 'lampshade') return null;
+  return round1((Math.PI * (p.shape.topDiameterMm + p.shape.bottomDiameterMm)) / 2);
+}
+
+/** Height taken by frame and base (or by the two rings of a lampshade). */
+function verticalMargin(p: LithophaneParams): number {
+  const b = p.border.widthMm;
+  if (p.shape.kind === 'lampshade') return 2 * b;
+  const base = p.base.heightMm > 0 ? p.base.heightMm : 0;
+  return b + Math.max(b, base);
+}
+
 /** Size of the picture area: the sheet minus frame and base. */
 export function pictureArea(p: LithophaneParams): Size {
+  if (p.shape.kind === 'lampshade') {
+    return { width: p.widthMm, height: p.heightMm - verticalMargin(p) };
+  }
   const b = p.border.widthMm;
   const base = p.base.heightMm > 0 ? p.base.heightMm : 0;
   return { width: p.widthMm - 2 * b, height: p.heightMm - b - Math.max(b, base) };
@@ -74,17 +91,13 @@ export function normalizeParams(
   img: Size | null,
   autoHeight: boolean,
 ): LithophaneParams {
+  const circumference = lampshadeCircumference(p);
+  if (circumference !== null && circumference !== p.widthMm) p = { ...p, widthMm: circumference };
   if (!img) return p;
   const area = pictureArea(p);
   if (area.width <= 0) return p;
   if (autoHeight) {
-    const b = p.border.widthMm;
-    const base = p.base.heightMm > 0 ? p.base.heightMm : 0;
-    const height = clamp(
-      round1(area.width / cropAspect(img, p.image) + b + Math.max(b, base)),
-      5,
-      500,
-    );
+    const height = clamp(round1(area.width / cropAspect(img, p.image) + verticalMargin(p)), 5, 500);
     return height === p.heightMm ? p : { ...p, heightMm: height };
   }
   if (area.height <= 0) return p;
