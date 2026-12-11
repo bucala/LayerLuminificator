@@ -225,6 +225,101 @@ export function spherePictureSize(
   };
 }
 
+/** One CMYKW filament: display colour, transmission distance, optional calibrated absorption. */
+export const FilamentSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  /** Display colour, `#rrggbb`. */
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'expected a colour like #00aeef'),
+  /** Transmission distance: thickness at which 1% of the light passes. */
+  tdMm: z.number().min(0.1).max(50),
+  /**
+   * Calibrated absorption per linear-RGB channel (mm⁻¹), from the step-wedge
+   * wizard; `null` derives it from the TD and the display colour.
+   */
+  alphaMm: z
+    .tuple([z.number().min(0).max(50), z.number().min(0).max(50), z.number().min(0).max(50)])
+    .nullable(),
+});
+export type Filament = z.infer<typeof FilamentSchema>;
+
+export const CHROMA_CHANNELS = ['c', 'm', 'y', 'k'] as const;
+export const ChromaChannelSchema = z.enum(CHROMA_CHANNELS);
+export type ChromaChannel = z.infer<typeof ChromaChannelSchema>;
+
+/** Mirrors `ll_color::ChromaParams`. */
+export const ChromaParamsSchema = z.object({
+  /** Picture area; the white frame (`borderMm`) is added outside it. */
+  widthMm: z.number().min(10).max(400),
+  heightMm: z.number().min(10).max(400),
+  /** Pixel pitch; at least the nozzle diameter so each region is printable. */
+  pixelMm: z.number().min(0.2).max(2),
+  layerHeightMm: z.number().min(0.04).max(0.3),
+  image: ImageAdjustSchema,
+  filaments: z.object({
+    c: FilamentSchema,
+    m: FilamentSchema,
+    y: FilamentSchema,
+    k: FilamentSchema,
+  }),
+  /** White backing and diffuser, printed last (top). */
+  white: FilamentSchema,
+  whiteMm: z.number().min(0.2).max(3),
+  /** Maximum thickness per colour layer stack (mm). */
+  maxMm: z.object({
+    c: z.number().min(0).max(3),
+    m: z.number().min(0).max(3),
+    y: z.number().min(0).max(3),
+    k: z.number().min(0).max(3),
+  }),
+  /** Grey-component replacement: pushes neutral darkening into black. */
+  gcr: z.number().min(0).max(2),
+  regularization: z.number().min(0).max(1),
+  /** Maps picture white to this fraction of the white-backing transmission. */
+  exposure: z.number().min(0.05).max(1),
+  dither: z.boolean(),
+  /** Stacking order from the viewing face (bed) towards the light. */
+  order: z
+    .tuple([ChromaChannelSchema, ChromaChannelSchema, ChromaChannelSchema, ChromaChannelSchema])
+    .refine((o) => new Set(o).size === 4, { message: 'each colour exactly once' }),
+  /** Morphological cleanup: smallest surviving feature (mm). */
+  minFeatureMm: z.number().min(0).max(3),
+  borderMm: z.number().min(0).max(20),
+});
+export type ChromaParams = z.infer<typeof ChromaParamsSchema>;
+
+const filament = (name: string, color: string, tdMm: number): Filament => ({
+  name,
+  color,
+  tdMm,
+  alphaMm: null,
+});
+
+export const DEFAULT_CHROMA_FILAMENTS: ChromaParams['filaments'] = {
+  c: filament('Cyan PLA', '#00aeef', 3),
+  m: filament('Magenta PLA', '#ec008c', 3),
+  y: filament('Yellow PLA', '#fff200', 4.5),
+  k: filament('Black PLA', '#2b2b2b', 0.8),
+};
+
+export const DEFAULT_CHROMA: ChromaParams = {
+  widthMm: 100,
+  heightMm: 75,
+  pixelMm: 0.4,
+  layerHeightMm: 0.08,
+  image: DEFAULT_IMAGE_ADJUST,
+  filaments: DEFAULT_CHROMA_FILAMENTS,
+  white: filament('White PLA', '#f4f1ea', 2.5),
+  whiteMm: 0.6,
+  maxMm: { c: 0.6, m: 0.6, y: 0.6, k: 0.4 },
+  gcr: 0.3,
+  regularization: 0.01,
+  exposure: 0.9,
+  dither: true,
+  order: ['y', 'm', 'c', 'k'],
+  minFeatureMm: 0.4,
+  borderMm: 2,
+};
+
 export const DEFAULT_LITHOPHANE: LithophaneParams = {
   shape: { kind: 'flat', orientation: 'upright' },
   widthMm: 120,
@@ -318,6 +413,10 @@ export const ProjectFileSchema = z.object({
   }),
   /** Archive path of the original picture; `null` means the built-in sample. */
   image: z.object({ name: z.string().min(1).max(255), path: z.string().min(1) }).nullable(),
+  /** Studio mode when saved; absent in projects from before chromaphanes. */
+  mode: z.enum(['mono', 'chroma']).default('mono'),
+  /** Chromaphane settings (used when `mode` is `chroma`). */
+  chroma: ChromaParamsSchema.default(DEFAULT_CHROMA),
 });
 export type ProjectFile = z.infer<typeof ProjectFileSchema>;
 
@@ -386,6 +485,8 @@ export interface PreparedImage {
   /** Size of the decoded original before any cap. */
   sourceWidth: number;
   sourceHeight: number;
+  /** sRGB RGBA working copy (smaller cap) for chromaphanes; `null` off the decode path. */
+  rgba: { width: number; height: number; data: Uint8Array } | null;
 }
 
 /** Mirrors `ll_core::ValidationReport` (serialised in camelCase). */
@@ -442,6 +543,38 @@ export interface PartPayload {
 /** One object of a multi-part export, in shared bed coordinates. */
 export interface ExportPart {
   name: string;
+  positions: Float32Array;
+  indices: Uint32Array;
+}
+
+/** Slicer flavour for multi-material 3MF vendor metadata. */
+export type SlicerVendor = 'generic' | 'bambu' | 'prusa';
+
+/** One filament body of a chromaphane, in shared coordinates. */
+export interface ChromaBody {
+  /** Filament key: `cyan`, `magenta`, `yellow`, `black`, `white`. */
+  name: string;
+  /** Display colour `#rrggbb`. */
+  color: string;
+  positions: Float32Array;
+  indices: Uint32Array;
+  validation: ValidationReport | null;
+}
+
+export interface ChromaResult {
+  /** Picture grid in pixels, without the frame. */
+  grid: { width: number; height: number };
+  bodies: ChromaBody[];
+  /** Final per-pixel layer counts after cleanup, planar C,M,Y,K, row 0 = top of picture. */
+  layers: Uint8Array;
+  whiteLayers: number;
+  timings: { imageMs: number; solveMs: number; meshMs: number };
+}
+
+/** One object of a multi-material export (keeps shared coordinates). */
+export interface ColoredPart {
+  name: string;
+  color: string;
   positions: Float32Array;
   indices: Uint32Array;
 }
@@ -507,5 +640,28 @@ export interface EngineApi {
   write3mfParts(parts: ExportPart[], title: string): Promise<Uint8Array>;
   /** ZIP with one binary STL per part plus `print-notes.md`. */
   writeStlZip(parts: ExportPart[], notes: string): Promise<Uint8Array>;
+  buildChroma(
+    rgba: Uint8Array,
+    width: number,
+    height: number,
+    params: ChromaParams,
+    options?: BuildOptions,
+  ): Promise<ChromaResult>;
+  /** Bodies from explicit layer counts (calibration step-wedge). Planar C,M,Y,K, row 0 = top. */
+  buildChromaLattice(
+    layers: Uint8Array,
+    gridWidth: number,
+    gridHeight: number,
+    params: ChromaParams,
+  ): Promise<ChromaResult>;
+  /** Predicted linear-RGB transmission per sample; `layers` is c,m,y,k interleaved. */
+  chromaTransmission(params: ChromaParams, layers: Uint8Array): Promise<Float32Array>;
+  /** Multi-material 3MF: one object per filament body, vendor slot metadata. */
+  writeChroma3mf(
+    bodies: ColoredPart[],
+    title: string,
+    vendor: SlicerVendor,
+    files?: ArchiveEntry[],
+  ): Promise<Uint8Array>;
   manifoldSpike(): Promise<ManifoldSpikeResult>;
 }

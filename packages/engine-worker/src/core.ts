@@ -1,7 +1,13 @@
 import {
   type ArchiveEntry,
+  type ChromaBody,
+  ChromaParamsSchema,
+  type ChromaParams,
+  type ChromaResult,
+  type ColoredPart,
   type ExportPart,
   LithophaneParamsSchema,
+  type SlicerVendor,
   ValidationReportSchema,
   type BuildOptions,
   type LithophaneParams,
@@ -26,6 +32,9 @@ export type WasmBindings = Pick<
   | 'ArchiveWriter'
   | 'readArchive'
   | 'ThreeMfBuilder'
+  | 'buildChromaphane'
+  | 'buildChromaLattice'
+  | 'chromaTransmission'
 >;
 
 export interface EngineCore {
@@ -52,6 +61,26 @@ export interface EngineCore {
   unpackArchive(bytes: Uint8Array): ArchiveEntry[];
   write3mfParts(parts: ExportPart[], title: string): Uint8Array;
   writeStlZip(parts: ExportPart[], notes: string): Uint8Array;
+  buildChroma(
+    rgba: Uint8Array,
+    width: number,
+    height: number,
+    params: ChromaParams,
+    options?: BuildOptions,
+  ): ChromaResult;
+  buildChromaLattice(
+    layers: Uint8Array,
+    gridWidth: number,
+    gridHeight: number,
+    params: ChromaParams,
+  ): ChromaResult;
+  chromaTransmission(params: ChromaParams, layers: Uint8Array): Float32Array;
+  writeChroma3mf(
+    bodies: ColoredPart[],
+    title: string,
+    vendor: SlicerVendor,
+    files?: ArchiveEntry[],
+  ): Uint8Array;
 }
 
 /**
@@ -121,6 +150,7 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
     preview: downscale(image, previewSide),
     sourceWidth,
     sourceHeight,
+    rgba: null,
   });
 
   const packArchive = (entries: ArchiveEntry[]): Uint8Array => {
@@ -130,6 +160,39 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
       return writer.finish();
     } finally {
       writer.free();
+    }
+  };
+
+  const collectChroma = (
+    build: ReturnType<WasmBindings['buildChromaphane']>,
+    validateBodies: boolean,
+  ): ChromaResult => {
+    const t0 = performance.now();
+    try {
+      const bodies: ChromaBody[] = Array.from({ length: build.bodyCount }, (_, i) => {
+        const positions = build.takeBodyPositions(i);
+        const indices = build.takeBodyIndices(i);
+        return {
+          name: build.bodyName(i) ?? `body-${i}`,
+          color: build.bodyColor(i) ?? '#cccccc',
+          positions,
+          indices,
+          validation: validateBodies ? validate(positions, indices) : null,
+        };
+      });
+      return {
+        grid: { width: build.gridWidth, height: build.gridHeight },
+        bodies,
+        layers: build.takeLayers(),
+        whiteLayers: build.whiteLayers,
+        timings: {
+          imageMs: build.imageMs,
+          solveMs: build.solveMs,
+          meshMs: build.meshMs + (performance.now() - t0),
+        },
+      };
+    } finally {
+      build.free();
     }
   };
 
@@ -219,6 +282,28 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
       });
       entries.push({ name: 'print-notes.md', data: new TextEncoder().encode(notes) });
       return packArchive(entries);
+    },
+    buildChroma(rgba, width, height, params, options = {}) {
+      const p = ChromaParamsSchema.parse(params);
+      return collectChroma(ll.buildChromaphane(rgba, width, height, p), options.validate ?? false);
+    },
+    buildChromaLattice(layers, gridWidth, gridHeight, params) {
+      const p = ChromaParamsSchema.parse(params);
+      return collectChroma(ll.buildChromaLattice(layers, gridWidth, gridHeight, p), false);
+    },
+    chromaTransmission(params, layers) {
+      const p = ChromaParamsSchema.parse(params);
+      return ll.chromaTransmission(p, layers);
+    },
+    writeChroma3mf(bodies, title, vendor, files = []) {
+      const builder = new ll.ThreeMfBuilder();
+      try {
+        for (const b of bodies) builder.addColored(b.name, b.color, b.positions, b.indices);
+        for (const f of files) builder.addFile(f.name, f.data);
+        return builder.finishVendor(title, vendor);
+      } finally {
+        builder.free();
+      }
     },
     unpackArchive(bytes) {
       const reader = ll.readArchive(bytes);

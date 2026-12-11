@@ -156,7 +156,7 @@ function MeshView({
   );
 }
 
-function FitCamera({
+export function FitCamera({
   geometryKey,
   center,
   radius,
@@ -190,7 +190,7 @@ function FitCamera({
   return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} />;
 }
 
-function StatsProbe({ onStats }: { onStats: (s: ViewportStats) => void }) {
+export function StatsProbe({ onStats }: { onStats: (s: ViewportStats) => void }) {
   const gl = useThree((s) => s.gl);
   const acc = useRef({ frames: 0, start: performance.now() });
   const renderer = useMemo(() => {

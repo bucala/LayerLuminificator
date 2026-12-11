@@ -1,17 +1,21 @@
 import { create } from 'zustand';
 import {
   BUILTIN_PROFILES,
+  DEFAULT_CHROMA,
   DEFAULT_LITHOPHANE,
+  type ChromaParams,
+  type ChromaResult,
   type EngineDiagnostics,
   type PrintProfile,
   type PrinterSettings,
+  type SlicerVendor,
   type LithophaneParams,
   type LithophaneResult,
   type PreparedImage,
 } from '@ll/schemas';
 import type { RenderMode, ViewportStats } from '@ll/viewport';
-import { type Bounds, normalizeParams } from './derive';
-import {
+import { normalizeChromaParams } from './chromaDerive';
+import { type Bounds, normalizeParams } from './derive';import {
   applyProfile,
   findProfile,
   loadActiveProfileId,
@@ -40,6 +44,30 @@ export interface TierResult {
 }
 
 export type ExportFormat = 'stl' | '3mf';
+
+/** Chromaphane build at one quality tier. */
+export interface ChromaTier {
+  result: ChromaResult;
+  /** Parameters + image the bodies were built from. */
+  key: string;
+  params: ChromaParams;
+  roundTripMs: number;
+  /**
+   * Absorption per filament and channel (mm⁻¹), measured through
+   * `chromaTransmission` so the preview shader matches the engine exactly.
+   */
+  alphas: ChromaAlphas;
+}
+
+export interface ChromaAlphas {
+  c: [number, number, number];
+  m: [number, number, number];
+  y: [number, number, number];
+  k: [number, number, number];
+  w: [number, number, number];
+}
+
+export type StudioMode = 'mono' | 'chroma';
 
 export interface LightSettings {
   cct: number;
@@ -74,7 +102,16 @@ export interface AppState {
   set: (patch: Partial<AppState>) => void;
   /** Applies a parameter edit and re-derives dependent values. */
   update: (recipe: (p: LithophaneParams) => LithophaneParams) => void;
+  /** Applies a chromaphane parameter edit and re-derives the size or crop. */
+  updateChroma: (recipe: (p: ChromaParams) => ChromaParams) => void;
   setAutoHeight: (on: boolean) => void;
+  /** Chromaphane studio mode. */
+  mode: StudioMode;
+  chroma: ChromaParams;
+  chromaPreview: ChromaTier | null;
+  chromaFinal: ChromaTier | null;
+  /** Multi-material 3MF flavour for chromaphane export. */
+  chromaVendor: SlicerVendor;
 }
 
 const imageSize = (img: LoadedImage | null) =>
@@ -105,6 +142,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   printer: printerOf(startProfile),
   profileId: startProfile.id,
   customProfiles,
+  mode: 'mono',
+  chroma: DEFAULT_CHROMA,
+  chromaPreview: null,
+  chromaFinal: null,
+  chromaVendor: 'bambu',
   set: (patch) => set(patch),
   update: (recipe) => {
     const s = get();
@@ -112,10 +154,22 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setAutoHeight: (on) => {
     const s = get();
-    set({ autoHeight: on, params: normalizeParams(s.params, imageSize(s.image), on) });
+    set({
+      autoHeight: on,
+      params: normalizeParams(s.params, imageSize(s.image), on),
+      chroma: normalizeChromaParams(s.chroma, imageSize(s.image), on),
+    });
+  },
+  updateChroma: (recipe) => {
+    const s = get();
+    set({ chroma: normalizeChromaParams(recipe(s.chroma), imageSize(s.image), s.autoHeight) });
   },
 }));
 
 export function buildKey(s: Pick<AppState, 'image' | 'params'>): string {
   return `${s.image?.id ?? 0}:${JSON.stringify(s.params)}`;
+}
+
+export function buildChromaKey(s: Pick<AppState, 'image' | 'chroma'>): string {
+  return `${s.image?.id ?? 0}:${JSON.stringify(s.chroma)}`;
 }

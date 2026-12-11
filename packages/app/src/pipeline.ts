@@ -8,15 +8,26 @@ import {
   PROJECT_FORMAT,
   PROJECT_VERSION,
   type ArchiveEntry,
+  type ChromaParams,
+  type ColoredPart,
   type ExportPart,
   type LithophaneParams,
   type ProjectFile,
 } from '@ll/schemas';
+import { WEDGE_STEPS, wedgeLayers, wedgeLayout, wedgeParams } from './calibration';
+import { invalidChromaReason, previewChromaParams } from './chromaDerive';
 import { meshBounds, previewParams } from './derive';
 import { hintsAsText, slicerHints } from './hints';
 import { findProfile, saveActiveProfileId, saveCustomProfiles } from './profiles';
-import { buildKey, useAppStore, type ExportFormat, type TierResult } from './store';
-
+import {
+  buildChromaKey,
+  buildKey,
+  useAppStore,
+  type ChromaAlphas,
+  type ChromaTier,
+  type ExportFormat,
+  type TierResult,
+} from './store';
 /** Longest side kept from imported pictures; enough for 0.1 mm pitch at 400 mm. */
 export const MAX_IMAGE_SIDE = 4096;
 /** Picture size for live previews and the crop editor. */
@@ -97,12 +108,17 @@ export class BuildPipeline {
 
   start(): void {
     this.#unsubscribe = this.#store.subscribe((s, prev) => {
-      if (s.params !== prev.params || s.image !== prev.image) this.#onChange();
+      if (
+        s.params !== prev.params ||
+        s.image !== prev.image ||
+        s.chroma !== prev.chroma ||
+        s.mode !== prev.mode
+      )
+        this.#onChange();
       else if (s.autoRefine && !prev.autoRefine) this.#scheduleFinal();
     });
     if (this.#store.getState().image) this.#onChange();
   }
-
   dispose(): void {
     this.#unsubscribe?.();
     clearTimeout(this.#timer);
@@ -144,6 +160,16 @@ export class BuildPipeline {
         rotateDeg: 0,
       },
     }));
+    s.updateChroma((p) => ({
+      ...p,
+      image: {
+        ...p.image,
+        crop: DEFAULT_IMAGE_ADJUST.crop,
+        rotateQuarter: 0,
+        rotateDeg: 0,
+      },
+    }));
+    this.#store.getState().set({ chromaFinal: null });
   }
 
   /** Writes a `.llproj` archive: `project.json`, the original picture and the profile. */
@@ -169,6 +195,8 @@ export class BuildPipeline {
         profile: findProfile(s.customProfiles, s.profileId),
         light: s.light,
         image,
+        mode: s.mode,
+        chroma: s.chroma,
       };
       entries.unshift({
         name: PROJECT_DOCUMENT,
@@ -227,6 +255,8 @@ export class BuildPipeline {
         light: doc.light,
         customProfiles,
         profileId,
+        mode: doc.mode,
+        chroma: doc.chroma,
       });
       // Separate update: the parameter change above clears notices.
       s.set({ notice: `Opened project ${name}` });
@@ -261,6 +291,7 @@ export class BuildPipeline {
 
   async #runPreview(): Promise<void> {
     const s = this.#store.getState();
+    if (s.mode === 'chroma') return this.#runChromaPreview();
     if (!s.image) return;
     const reason = invalidReason(s.params);
     if (reason) {
@@ -294,8 +325,14 @@ export class BuildPipeline {
     }
   }
 
-  /** Builds (and validates) the full-resolution mesh for the current state. */
-  async refine(): Promise<TierResult | null> {
+  /** Builds (and validates) the full-resolution result for the active studio. */
+  async refine(): Promise<TierResult | ChromaTier | null> {
+    if (this.#store.getState().mode === 'chroma') return this.refineChroma();
+    return this.refineMono();
+  }
+
+  /** Builds (and validates) the full-resolution lithophane mesh. */
+  async refineMono(): Promise<TierResult | null> {
     clearTimeout(this.#timer);
     const s = this.#store.getState();
     if (!s.image || invalidReason(s.params)) return null;
@@ -334,7 +371,7 @@ export class BuildPipeline {
     const { set } = this.#store.getState();
     set({ exporting: true, error: null, notice: null });
     try {
-      const tier = await this.refine();
+      const tier = await this.refineMono();
       if (!tier) return;
       const v = tier.result.validation;
       if (!v?.isWatertight) {
@@ -400,8 +437,238 @@ export class BuildPipeline {
       set({ exporting: false });
     }
   }
+  async #runChromaPreview(): Promise<void> {
+    const s = this.#store.getState();
+    if (!s.image) return;
+    const reason = invalidChromaReason(s.chroma);
+    if (reason) {
+      s.set({ error: reason });
+      return;
+    }
+    const rgba = s.image.prepared.rgba;
+    if (!rgba) {
+      s.set({ error: 'This picture has no colour data; import it again.' });
+      return;
+    }
+    this.#previewRunning = true;
+    const key = buildChromaKey(s);
+    const params = previewChromaParams(s.chroma);
+    const started = performance.now();
+    s.set({ previewBusy: true });
+    try {
+      const result = await this.#engine.buildChroma(rgba.data, rgba.width, rgba.height, params);
+      const alphas = await measureChromaAlphas(this.#engine, params);
+      const tier: ChromaTier = {
+        result,
+        key,
+        params,
+        roundTripMs: performance.now() - started,
+        alphas,
+      };
+      this.#store.getState().set({ chromaPreview: tier, error: null });
+    } catch (error) {
+      this.#store.getState().set({ error: message(error) });
+    } finally {
+      this.#previewRunning = false;
+      this.#store.getState().set({ previewBusy: false });
+      if (this.#previewQueued) {
+        this.#previewQueued = false;
+        void this.#runPreview();
+      }
+    }
+  }
+
+  /** Builds (and validates) the full-resolution chromaphane bodies. */
+  async refineChroma(): Promise<ChromaTier | null> {
+    clearTimeout(this.#timer);
+    const s = this.#store.getState();
+    if (!s.image || invalidChromaReason(s.chroma)) return null;
+    const rgba = s.image.prepared.rgba;
+    if (!rgba) {
+      s.set({ error: 'This picture has no colour data; import it again.' });
+      return null;
+    }
+    const key = buildChromaKey(s);
+    if (s.chromaFinal?.key === key) return s.chromaFinal;
+    const signal = this.#final.next();
+    this.#finalSignal = signal;
+    const started = performance.now();
+    s.set({ finalBusy: true });
+    try {
+      const result = await this.#engine.buildChroma(rgba.data, rgba.width, rgba.height, s.chroma, {
+        validate: true,
+        signal,
+      });
+      const alphas = await measureChromaAlphas(this.#engine, s.chroma);
+      const tier: ChromaTier = {
+        result,
+        key,
+        params: s.chroma,
+        roundTripMs: performance.now() - started,
+        alphas,
+      };
+      if (buildChromaKey(this.#store.getState()) === key)
+        this.#store.getState().set({ chromaFinal: tier });
+      return tier;
+    } catch (error) {
+      if (!isAbortError(error)) this.#store.getState().set({ error: message(error) });
+      return null;
+    } finally {
+      if (this.#finalSignal === signal) {
+        this.#finalSignal = null;
+        this.#store.getState().set({ finalBusy: false });
+      }
+    }
+  }
+
+  /**
+   * Chromaphane export: multi-material 3MF (one object per filament) or a ZIP
+   * with one STL per filament. Bodies keep shared coordinates.
+   */
+  async exportChroma(platform: PlatformAdapter, format: ExportFormat): Promise<void> {
+    const { set } = this.#store.getState();
+    set({ exporting: true, error: null, notice: null });
+    try {
+      const tier = await this.refineChroma();
+      if (!tier) return;
+      const broken = tier.result.bodies.find((b) => b.validation && !b.validation.isWatertight);
+      if (broken) {
+        set({ error: `The ${broken.name} body did not pass validation, so nothing was exported.` });
+        return;
+      }
+      const p = tier.params;
+      const base = safeBase(this.#store.getState().image?.name ?? 'chromaphane', 'chromaphane');
+      const stem = `${base}-chroma-${Math.round(p.widthMm)}x${Math.round(p.heightMm)}`;
+      const title = `${base} (chromaphane ${p.widthMm}x${p.heightMm}mm)`;
+      const bodies: ColoredPart[] = tier.result.bodies.map((b) => ({
+        name: b.name,
+        color: b.color,
+        positions: b.positions,
+        indices: b.indices,
+      }));
+      let bytes: Uint8Array;
+      let file: string;
+      let filter: FileTypeFilter;
+      if (format === '3mf') {
+        bytes = await this.#engine.writeChroma3mf(bodies, title, this.#store.getState().chromaVendor);
+        file = `${stem}.3mf`;
+        filter = FILTERS['3mf'];
+      } else {
+        const notes = printNotes(
+          title,
+          bodies.map((b) => b.name),
+          chromaHints(p, tier.result.whiteLayers),
+        );
+        bytes = await this.#engine.writeStlZip(
+          bodies.map((b) => ({ name: b.name, positions: b.positions, indices: b.indices })),
+          notes,
+        );
+        file = `${stem}-stl.zip`;
+        filter = ZIP_FILTER;
+      }
+      const saved = await platform.saveFile(bytes, file, filter);
+      if (saved.saved) {
+        const mb = (bytes.length / 1e6).toFixed(1);
+        set({ notice: `Saved ${saved.path ?? file} (${mb} MB)` });
+      }
+    } catch (error) {
+      set({ error: `Export failed: ${message(error)}` });
+    } finally {
+      set({ exporting: false });
+    }
+  }
+  /** Exports the calibration step wedge for the current filament set. */
+  async exportCalibration(platform: PlatformAdapter, format: ExportFormat): Promise<void> {
+    const { set } = this.#store.getState();
+    set({ exporting: true, error: null, notice: null });
+    try {
+      const p = wedgeParams(this.#store.getState().chroma);
+      const layout = wedgeLayout(p.pixelMm);
+      const layers = wedgeLayers(layout);
+      const result = await this.#engine.buildChromaLattice(
+        layers,
+        layout.gridWidth,
+        layout.gridHeight,
+        p,
+      );
+      const bodies: ColoredPart[] = result.bodies.map((b) => ({
+        name: b.name,
+        color: b.color,
+        positions: b.positions,
+        indices: b.indices,
+      }));
+      const title = `LayerLuminificator calibration wedge (steps ${WEDGE_STEPS.join('/')} layers at ${p.layerHeightMm} mm)`;
+      let bytes: Uint8Array;
+      let file: string;
+      let filter: FileTypeFilter;
+      if (format === '3mf') {
+        bytes = await this.#engine.writeChroma3mf(bodies, title, this.#store.getState().chromaVendor);
+        file = 'calibration-wedge.3mf';
+        filter = FILTERS['3mf'];
+      } else {
+        const notes = printNotes(
+          title,
+          bodies.map((b) => b.name),
+          [
+            'Print face-down as exported, 100% infill, no supports.',
+            `Use the same filaments and layer height (${p.layerHeightMm} mm) as in the app.`,
+            'Rows top to bottom: C, M, Y, K; steps left to right: ' + WEDGE_STEPS.join(', ') + ' layers.',
+          ].join('\n'),
+        );
+        bytes = await this.#engine.writeStlZip(
+          bodies.map((b) => ({ name: b.name, positions: b.positions, indices: b.indices })),
+          notes,
+        );
+        file = 'calibration-wedge-stl.zip';
+        filter = ZIP_FILTER;
+      }
+      const saved = await platform.saveFile(bytes, file, filter);
+      if (saved.saved) set({ notice: `Saved ${saved.path ?? file}` });
+    } catch (error) {
+      set({ error: `Export failed: ${message(error)}` });
+    } finally {
+      set({ exporting: false });
+    }
+  }
+}
+/**
+ * Absorption of every filament per channel, measured through the engine's own
+ * transmission model so the preview shader matches the exported geometry.
+ */
+async function measureChromaAlphas(engine: EngineClient, p: ChromaParams): Promise<ChromaAlphas> {
+  const h = p.layerHeightMm;
+  const samples = new Uint8Array(5 * 4);
+  samples[4] = 1; // c
+  samples[9] = 1; // m
+  samples[14] = 1; // y
+  samples[19] = 1; // k
+  const t = await engine.chromaTransmission(p, samples);
+  const ln = (a: number, b: number) => Math.log(a / Math.max(b, 1e-9)) / h;
+  const pick = (i: number): [number, number, number] => [t[i * 3]!, t[i * 3 + 1]!, t[i * 3 + 2]!];
+  const [w0r, w0g, w0b] = pick(0);
+  const alpha = (i: number): [number, number, number] => [
+    ln(w0r, t[i * 3]!),
+    ln(w0g, t[i * 3 + 1]!),
+    ln(w0b, t[i * 3 + 2]!),
+  ];
+  const w: [number, number, number] = [
+    -Math.log(Math.max(w0r, 1e-9)) / p.whiteMm,
+    -Math.log(Math.max(w0g, 1e-9)) / p.whiteMm,
+    -Math.log(Math.max(w0b, 1e-9)) / p.whiteMm,
+  ];
+  return { c: alpha(1), m: alpha(2), y: alpha(3), k: alpha(4), w };
 }
 
+function chromaHints(p: ChromaParams, whiteLayers: number): string {
+  return [
+    `Orientation: keep as exported, front (viewing) face on the bed; all bodies share coordinates, do not move them apart`,
+    `Layer height: ${p.layerHeightMm} mm (the colour layers are quantised to it)`,
+    `Stacking from the bed: ${p.order.join(', ').toUpperCase()}, then white (${whiteLayers} layers)`,
+    `Filament assignment: cyan = ${p.filaments.c.name}, magenta = ${p.filaments.m.name}, yellow = ${p.filaments.y.name}, black = ${p.filaments.k.name}, white = ${p.white.name}`,
+    'Walls and infill: 100% infill, or 4+ wall loops; every region must print solid',
+    'Supports: none',
+  ].join('\n');
+}
 type LoadedImageArg =
   Parameters<EngineClient['demoImage']> extends never
     ? never

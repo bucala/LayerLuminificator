@@ -187,3 +187,113 @@ export function ViewModePanel() {
     />
   );
 }
+
+export function ChromaExportPanel() {
+  const { platform, pipeline } = useServices();
+  const preview = useAppStore((s) => s.chromaPreview);
+  const final = useAppStore((s) => s.chromaFinal);
+  const previewBusy = useAppStore((s) => s.previewBusy);
+  const finalBusy = useAppStore((s) => s.finalBusy);
+  const exporting = useAppStore((s) => s.exporting);
+  const autoRefine = useAppStore((s) => s.autoRefine);
+  const error = useAppStore((s) => s.error);
+  const notice = useAppStore((s) => s.notice);
+  const vendor = useAppStore((s) => s.chromaVendor);
+  const set = useAppStore((s) => s.set);
+
+  const tier = final ?? preview;
+  const totalTris = (t: typeof tier) =>
+    t ? t.result.bodies.reduce((n, b) => n + b.indices.length / 3, 0) : 0;
+
+  return (
+    <Section title="Export">
+      <dl className="space-y-1.5">
+        <Row
+          label="Preview bodies"
+          value={
+            preview
+              ? `${totalTris(preview).toLocaleString()} tris · ${ms(preview.roundTripMs)}`
+              : previewBusy
+                ? 'building…'
+                : '–'
+          }
+        />
+        <Row
+          label="Full bodies"
+          value={
+            final
+              ? `${totalTris(final).toLocaleString()} tris · ${ms(final.roundTripMs)}`
+              : finalBusy
+                ? 'building…'
+                : autoRefine
+                  ? 'waiting for edits'
+                  : 'off'
+          }
+        />
+        {final && (
+          <>
+            <Row
+              label="Build (image · solve · mesh)"
+              value={`${ms(final.result.timings.imageMs)} · ${ms(final.result.timings.solveMs)} · ${ms(final.result.timings.meshMs)}`}
+            />
+            {final.result.bodies.map((b) => (
+              <div key={b.name} className="flex items-center justify-between gap-3 text-xs">
+                <span className="flex items-center gap-1.5 text-ink-2">
+                  <span
+                    className="inline-block h-2.5 w-2.5 rounded-sm border border-line"
+                    style={{ backgroundColor: b.color }}
+                  />
+                  {b.name[0]?.toUpperCase() + b.name.slice(1)}
+                </span>
+                <span className="text-right tabular-nums text-ink-1">
+                  {(b.indices.length / 3).toLocaleString()} tris ·{' '}
+                  {b.validation ? (b.validation.isWatertight ? 'watertight' : 'FAILED') : '–'}
+                </span>
+              </div>
+            ))}
+          </>
+        )}
+      </dl>
+      <Toggle
+        label="Refine automatically when edits settle"
+        checked={autoRefine}
+        onChange={(on) => set({ autoRefine: on })}
+      />
+      <Segmented
+        label="Slicer"
+        options={[
+          { value: 'bambu', label: 'Bambu / Orca', title: 'Extruder slots in model_settings.config' },
+          { value: 'prusa', label: 'Prusa', title: 'Extruder volumes in Slic3r_PE_model.config' },
+          { value: 'generic', label: 'Generic', title: 'One object per filament, display colours' },
+        ]}
+        value={vendor}
+        onChange={(chromaVendor) => set({ chromaVendor })}
+      />
+      <div className="flex gap-2">
+        <Button onClick={() => void pipeline.refineChroma()} disabled={finalBusy} className="flex-1">
+          {finalBusy ? 'Refining…' : 'Refine now'}
+        </Button>
+        <Button
+          primary
+          onClick={() => void pipeline.exportChroma(platform, '3mf')}
+          disabled={exporting || finalBusy}
+          className="flex-1"
+        >
+          {exporting ? 'Exporting…' : 'Export 3MF'}
+        </Button>
+      </div>
+      <Button
+        onClick={() => void pipeline.exportChroma(platform, 'stl')}
+        disabled={exporting || finalBusy}
+        title="ZIP with one STL per filament plus print notes"
+      >
+        Export STL ZIP
+      </Button>
+      <Notice error={error} notice={notice} />
+      <p className="text-xs leading-relaxed text-ink-3">
+        Prints face-down with the bodies stacked in one place; assign each body to its filament
+        extruder. Single-extruder printers need the swap mode (planned).
+      </p>
+    </Section>
+  );
+}

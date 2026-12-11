@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { EngineClient } from '@ll/engine-client';
 import type { PlatformAdapter } from '@ll/platform';
-import { Viewport } from '@ll/viewport';
-import { ExportPanel, LightPanel, ViewModePanel } from './exportPanel';
+import { ChromaView, Viewport } from '@ll/viewport';
+import { CalibrationPanel } from './calibrationPanel';
+import { ChromaPanel, ModePanel } from './chromaPanel';
+import { ChromaExportPanel, ExportPanel, LightPanel, ViewModePanel } from './exportPanel';
 import { ImagePanel } from './imagePanel';
 import { DiagnosticsPanel, SpikePanel } from './panels';
 import { BuildPipeline } from './pipeline';
@@ -49,8 +51,8 @@ export function App({ platform, engine }: AppProps) {
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <aside className="order-2 w-full shrink-0 overflow-y-auto border-line md:order-1 md:w-80 md:border-r">
             <ImagePanel />
-            <ShapePanel />
-            <OutlinePanel />
+            <ModeSwitch />
+
           </aside>
           <main className="order-1 min-h-[50vh] flex-1 md:order-2">
             <ViewportArea />
@@ -59,7 +61,7 @@ export function App({ platform, engine }: AppProps) {
             <ProjectPanel />
             <ProfilePanel />
             <LightPanel />
-            <ExportPanel />
+            <ExportSwitch />
             <DiagnosticsPanel />
             <SpikePanel />
           </aside>
@@ -67,6 +69,31 @@ export function App({ platform, engine }: AppProps) {
       </div>
     </ServicesContext.Provider>
   );
+}
+
+function ModeSwitch() {
+  const mode = useAppStore((s) => s.mode);
+  return (
+    <>
+      <ModePanel />
+      {mode === 'mono' ? (
+        <>
+          <ShapePanel />
+          <OutlinePanel />
+        </>
+      ) : (
+        <>
+          <ChromaPanel />
+          <CalibrationPanel />
+        </>
+      )}
+    </>
+  );
+}
+
+function ExportSwitch() {
+  const mode = useAppStore((s) => s.mode);
+  return mode === 'mono' ? <ExportPanel /> : <ChromaExportPanel />;
 }
 
 function ViewportArea() {
@@ -79,12 +106,41 @@ function ViewportArea() {
   const params = useAppStore((s) => s.params);
   const set = useAppStore((s) => s.set);
 
+  const studio = useAppStore((s) => s.mode);
+  const chromaTier = useAppStore((s) => s.chromaFinal ?? s.chromaPreview);
+  const chroma = useAppStore((s) => s.chroma);
   const tier = final ?? preview;
   const parts = useMemo(() => tier?.result.parts.map((p) => p.mesh), [tier]);
   const onStats = useCallback(
     (viewportStats: Parameters<typeof set>[0]['viewportStats']) => set({ viewportStats }),
     [set],
   );
+
+  if (studio === 'chroma') {
+    return (
+      <div className="relative h-full w-full">
+        <ChromaView
+          bodies={chromaTier?.result.bodies ?? null}
+          layers={chromaTier?.result.layers ?? null}
+          grid={chromaTier?.result.grid ?? null}
+          alphas={chromaTier?.alphas ?? null}
+          params={chromaTier?.params ?? chroma}
+          mode={mode}
+          light={light}
+          onStats={onStats}
+          className="absolute inset-0"
+        />
+        <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-xs">
+          {finalBusy && (
+            <div className="rounded bg-surface-2/90 px-2 py-1 text-ink-2">Building full mesh…</div>
+          )}
+          {!finalBusy && previewBusy && (
+            <div className="rounded bg-surface-2/90 px-2 py-1 text-ink-3">Preview…</div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-full w-full">
