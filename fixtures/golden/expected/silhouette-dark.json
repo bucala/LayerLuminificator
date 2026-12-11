@@ -1,0 +1,26 @@
+{
+  "triangleCount": 79684,
+  "vertexCount": 39844,
+  "positionsSha256": "e0cb2c6c66be430559e0b73760c2356b19efe6000eeb1f43ecf139691c9902c6",
+  "indicesSha256": "7af3cc4bce7bb5f4f2a2365c7b36f88f54a63eb49bbded381b2f38cd38a69fbc",
+  "thicknessSha256": "5c52f0756ddd18d3d8d6126fee6db17f30e665ed5740a7649582e685c1508921",
+  "bounds": {
+    "min": [
+      -37.495,
+      -1.5,
+      0
+    ],
+    "max": [
+      37.495,
+      1.5,
+      42.74
+    ]
+  },
+  "validation": {
+    "isWatertight": true,
+    "shells": 1,
+    "genus": 0,
+    "eulerCharacteristic": 2,
+    "signedVolume": 6291.523
+  }
+}

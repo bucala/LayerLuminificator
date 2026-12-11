@@ -97,6 +97,31 @@ impl Mesh {
         }
     }
 
+    /// Drops vertices no triangle references and renumbers the indices.
+    pub fn compact(&mut self) {
+        let mut remap = vec![u32::MAX; self.vertex_count()];
+        for &i in &self.indices {
+            remap[i as usize] = 0;
+        }
+        let mut next = 0u32;
+        for (old, slot) in remap.iter_mut().enumerate() {
+            if *slot == 0 {
+                *slot = next;
+                if next as usize != old {
+                    let (o, n) = (old * 3, next as usize * 3);
+                    self.positions.copy_within(o..o + 3, n);
+                    self.thickness[next as usize] = self.thickness[old];
+                }
+                next += 1;
+            }
+        }
+        self.positions.truncate(next as usize * 3);
+        self.thickness.truncate(next as usize);
+        for i in &mut self.indices {
+            *i = remap[*i as usize];
+        }
+    }
+
     /// Closed axis-aligned box. Used by tests and as a building block for simple parts.
     pub fn cuboid(min: [f32; 3], max: [f32; 3]) -> Self {
         let mut m = Mesh::with_capacity(8, 12);
@@ -138,5 +163,19 @@ mod tests {
         let (min, max) = m.bounds().unwrap();
         assert_eq!(min, DVec3::ZERO);
         assert_eq!(max, DVec3::new(2.0, 3.0, 4.0));
+    }
+
+    #[test]
+    fn compact_drops_unreferenced_vertices() {
+        let mut m = Mesh::default();
+        for k in 0..5 {
+            m.push_vertex([k as f32, 0.0, 0.0], k as f32);
+        }
+        m.push_triangle(4, 1, 3);
+        m.compact();
+        assert_eq!(m.vertex_count(), 3);
+        assert_eq!(m.indices, vec![2, 0, 1]);
+        assert_eq!(m.thickness, vec![1.0, 3.0, 4.0]);
+        assert_eq!(m.vertex(2).x, 4.0);
     }
 }

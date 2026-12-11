@@ -54,6 +54,55 @@ describe('createEngineCore', () => {
     expect(() => engine.buildLithophane(img.full, { ...small, mapping })).toThrow();
   });
 
+  it('traces the transparency outline from RGBA and carries alpha through downscaling', () => {
+    const engine = createEngineCore(ll);
+    const n = 160;
+    const rgba = new Uint8Array(n * n * 4);
+    for (let k = 0; k < n * n; k++) {
+      const d = Math.hypot((k % n) - 80, Math.floor(k / n) - 80);
+      rgba.set([90, 90, 90, d < 50 ? 255 : 0], k * 4);
+    }
+    const full = engine.imageFromRgba(rgba, n, n);
+    expect(full.alpha?.length).toBe(n * n);
+    const prepared = engine.prepare(full, n, n, 40);
+    expect(prepared.preview.alpha?.length).toBe(prepared.preview.data.length);
+    const params: LithophaneParams = {
+      ...small,
+      widthMm: 30,
+      heightMm: 30,
+      outline: { kind: 'alpha', threshold: 0.5, smoothingMm: 0.4 },
+    };
+    const r = engine.buildLithophane(prepared.full, params, { validate: true });
+    expect(r.validation?.isWatertight).toBe(true);
+    expect(r.validation?.genus).toBe(0);
+    // Opaque disc spans 62.5% of the 24 mm picture plus a 3 mm border on each side.
+    const xs = r.mesh.positions.filter((_, i) => i % 3 === 0);
+    const span = Math.max(...xs) - Math.min(...xs);
+    expect(span).toBeGreaterThan(19.5);
+    expect(span).toBeLessThan(23.5);
+    const opaque = engine.imageFromRgba(new Uint8Array([1, 2, 3, 255]), 1, 1);
+    expect(opaque.alpha).toBeUndefined();
+    expect(() => engine.buildLithophane({ ...prepared.full, alpha: undefined }, params)).toThrow(
+      /transparency/,
+    );
+  });
+
+  it('builds a night light with its clip tab', () => {
+    const engine = createEngineCore(ll);
+    const img = engine.demoImage(300, 200, 32);
+    const r = engine.buildLithophane(
+      img.full,
+      {
+        ...small,
+        shape: { kind: 'nightLight', arcDeg: 40, tabWidthMm: 10, tabHeightMm: 6 },
+        outline: { kind: 'heart' },
+      },
+      { validate: true },
+    );
+    expect(r.validation?.isWatertight).toBe(true);
+    expect(r.validation?.shells).toBe(1);
+  });
+
   it('converts RGBA to luminance and writes STL', () => {
     const engine = createEngineCore(ll);
     const img = engine.imageFromRgba(new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]), 2, 1);

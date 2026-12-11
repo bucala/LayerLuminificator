@@ -105,6 +105,12 @@ pub enum SheetError {
         index: usize,
     },
     Triangulation(String),
+    /// The outline reaches the edge of the grid.
+    OutlineTouchesEdge,
+    /// The solid field has no inside region.
+    EmptyOutline,
+    /// Relief nodes along a cutout outline must share the edge thickness.
+    CutoutEdgeNotFlat,
 }
 
 impl std::fmt::Display for SheetError {
@@ -142,6 +148,14 @@ impl std::fmt::Display for SheetError {
                 index + 1
             ),
             Self::Triangulation(e) => write!(f, "back face triangulation failed: {e}"),
+            Self::OutlineTouchesEdge => write!(f, "the outline reaches the edge of the sheet"),
+            Self::EmptyOutline => write!(f, "the outline is empty: nothing would be printed"),
+            Self::CutoutEdgeNotFlat => {
+                write!(
+                    f,
+                    "the border along the outline must have constant thickness"
+                )
+            }
         }
     }
 }

@@ -2,7 +2,7 @@
 //! everything below it is plain Rust.
 
 use ll_core::{Mesh, validate};
-use ll_generators::{LithophaneParams, build_mesh, demo_image, prepare_fields};
+use ll_generators::{LithophaneParams, build_mesh, demo_image, prepare_fields_with_alpha};
 use ll_image::{LumaImage, luminance_from_rgba};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -165,17 +165,25 @@ impl LithophaneBuild {
 }
 
 /// Builds a lithophane from a luminance image and `LithophaneParams` (camelCase object).
+/// `alpha` (`a · 65535`, same size as the image) enables the transparency outline.
 #[wasm_bindgen(js_name = buildLithophane)]
 pub fn build_lithophane(
     data: &[u16],
     width: usize,
     height: usize,
     params: JsValue,
+    alpha: Option<Vec<u16>>,
 ) -> Result<LithophaneBuild, JsError> {
     let params: LithophaneParams = serde_wasm_bindgen::from_value(params).map_err(js_err)?;
     let img = luma(data, width, height)?;
+    let alpha = alpha
+        .map(|a| {
+            LumaImage::new(width, height, a)
+                .ok_or_else(|| JsError::new("alpha buffer does not match the image"))
+        })
+        .transpose()?;
     let t0 = perf_now();
-    let fields = prepare_fields(&img, &params).map_err(js_err)?;
+    let fields = prepare_fields_with_alpha(&img, alpha.as_ref(), &params).map_err(js_err)?;
     let t1 = perf_now();
     let mesh = build_mesh(&fields, &params).map_err(js_err)?;
     let t2 = perf_now();

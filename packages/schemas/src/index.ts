@@ -59,6 +59,13 @@ export const ShapeSchema = z.discriminatedUnion('kind', [
     bottomDiameterMm: z.number().min(20).max(500),
     reliefInside: z.boolean(),
   }),
+  /** Shield for a plug-in night light; `arcDeg` 0 is flat. The tab hangs below the panel. */
+  z.object({
+    kind: z.literal('nightLight'),
+    arcDeg: z.number().min(0).max(180),
+    tabWidthMm: z.number().min(0).max(200),
+    tabHeightMm: z.number().min(0).max(50),
+  }),
 ]);
 export type Shape = z.infer<typeof ShapeSchema>;
 export type ShapeKind = Shape['kind'];
@@ -82,6 +89,28 @@ export const BaseSchema = z.object({
   backMm: z.number().min(0).max(30),
 });
 
+/** Mirrors `ll_generators::Outline`: the part's outline around the picture. */
+export const OutlineSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('rect') }),
+  z.object({ kind: z.literal('ellipse') }),
+  z.object({ kind: z.literal('heart') }),
+  /** Opaque pixels of a picture with transparency. */
+  z.object({
+    kind: z.literal('alpha'),
+    threshold: z.number().min(0).max(1),
+    smoothingMm: z.number().min(0).max(5),
+  }),
+  /** Pixels darker (`keepDark`) or brighter than a threshold of the toned picture. */
+  z.object({
+    kind: z.literal('luminance'),
+    threshold: z.number().min(0).max(1),
+    keepDark: z.boolean(),
+    smoothingMm: z.number().min(0).max(5),
+  }),
+]);
+export type Outline = z.infer<typeof OutlineSchema>;
+export type OutlineKind = Outline['kind'];
+
 /** Mirrors `ll_generators::LithophaneParams`. */
 export const LithophaneParamsSchema = z.object({
   shape: ShapeSchema,
@@ -95,6 +124,7 @@ export const LithophaneParamsSchema = z.object({
   border: BorderSchema,
   holes: HolesSchema,
   base: BaseSchema,
+  outline: OutlineSchema,
 });
 export type LithophaneParams = z.infer<typeof LithophaneParamsSchema>;
 
@@ -123,6 +153,7 @@ export const DEFAULT_LITHOPHANE: LithophaneParams = {
   border: { widthMm: 3, thicknessMm: null },
   holes: { count: 0, diameterMm: 4, offsetMm: 5, padMm: 2 },
   base: { heightMm: 0, frontMm: 3, backMm: 3 },
+  outline: { kind: 'rect' },
 };
 
 /** Grid nodes along a length; must match `ll_generators::grid_size`. */
@@ -142,6 +173,8 @@ export interface LumaImageData {
   width: number;
   height: number;
   data: Uint16Array;
+  /** Coverage `a · 65535`, same size; only present when the picture has transparency. */
+  alpha?: Uint16Array;
 }
 
 export interface PreparedImage {

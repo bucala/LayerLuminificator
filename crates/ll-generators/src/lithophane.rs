@@ -3,10 +3,12 @@ use ll_image::{
     ImageAdjust, LumaImage, ThicknessMapping, gaussian_blur, sample_grid, tone_grid, unsharp_mask,
 };
 use ll_mesh::{
-    ArcSurface, FlatSurface, Hole, SheetError, SheetInput, TubeInput, TubeSurface, build_sheet,
-    build_tube, hole_patch,
+    ArcSurface, CutoutInput, FlatSurface, Hole, SheetError, SheetInput, TubeInput, TubeSurface,
+    build_cutout, build_sheet, build_tube, hole_patch,
 };
 use serde::Deserialize;
+
+use crate::outline::{Outline, prepare_cutout_fields, uses_cutout, validate_outline};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +42,14 @@ pub enum Shape {
         bottom_diameter_mm: f64,
         #[serde(default = "default_true")]
         relief_inside: bool,
+    },
+    /// Shield for a plug-in night light: flat (`arc_deg` = 0) or curved panel
+    /// with a tab below it that slots into the light.
+    NightLight {
+        #[serde(default)]
+        arc_deg: f64,
+        tab_width_mm: f64,
+        tab_height_mm: f64,
     },
 }
 
@@ -120,6 +130,8 @@ pub struct LithophaneParams {
     pub holes: Holes,
     #[serde(default)]
     pub base: Base,
+    #[serde(default)]
+    pub outline: Outline,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,7 +157,7 @@ impl From<SheetError> for GenerateError {
     }
 }
 
-fn invalid(msg: impl Into<String>) -> GenerateError {
+pub(crate) fn invalid(msg: impl Into<String>) -> GenerateError {
     GenerateError::InvalidParameter(msg.into())
 }
 
@@ -168,6 +180,10 @@ pub struct Fields {
     pub processed: Vec<u8>,
     pub processed_width: usize,
     pub processed_height: usize,
+    /// Outline field (mm, negative inside) for non-rectangular parts.
+    pub solid: Option<Vec<f32>>,
+    /// Relief value of the flat band along the outline.
+    pub edge_thickness: f32,
 }
 
 const MAX_ARC_DEG: f64 = 180.0;
@@ -201,8 +217,10 @@ fn validate(p: &LithophaneParams) -> Result<(), GenerateError> {
     if p.holes.count > 0 && !(finite_pos(p.holes.diameter_mm) && p.holes.pad_mm >= 0.0) {
         return Err(invalid("hole diameter must be positive"));
     }
-    if let Shape::Curved { arc_deg } = p.shape
-        && !(arc_deg.is_finite() && (5.0..=MAX_ARC_DEG).contains(&arc_deg))
+    if let Shape::Curved { arc_deg } | Shape::NightLight { arc_deg, .. } = p.shape
+        && !(arc_deg.is_finite()
+            && ((5.0..=MAX_ARC_DEG).contains(&arc_deg)
+                || (arc_deg == 0.0 && matches!(p.shape, Shape::NightLight { .. }))))
     {
         return Err(invalid(format!(
             "arc angle must be between 5 and {MAX_ARC_DEG} degrees"
@@ -227,7 +245,7 @@ fn validate(p: &LithophaneParams) -> Result<(), GenerateError> {
             return Err(invalid("rings leave no room for the picture"));
         }
     }
-    Ok(())
+    validate_outline(p)
 }
 
 fn tube_surface(p: &LithophaneParams) -> Option<TubeSurface> {
@@ -300,11 +318,13 @@ fn prepare_tube_fields(
         processed,
         processed_width: w,
         processed_height: ih,
+        solid: None,
+        edge_thickness: frame,
     })
 }
 
 /// Tone, sharpening and smoothing on the sampled grid (perceptual grey).
-fn finish_grey(grey: &mut [f32], w: usize, h: usize, p: &LithophaneParams) {
+pub(crate) fn finish_grey(grey: &mut [f32], w: usize, h: usize, p: &LithophaneParams) {
     tone_grid(grey, &p.image);
     unsharp_mask(
         grey,
@@ -316,16 +336,29 @@ fn finish_grey(grey: &mut [f32], w: usize, h: usize, p: &LithophaneParams) {
     gaussian_blur(grey, w, h, p.image.smoothing_mm / p.pitch);
 }
 
-fn frame_thickness(p: &LithophaneParams) -> f32 {
+pub(crate) fn frame_thickness(p: &LithophaneParams) -> f32 {
     p.border.thickness_mm.unwrap_or(p.mapping.t_max) as f32
 }
 
 /// Builds the relief field. Separate from [`build_mesh`] so callers can time
 /// (and later cache) the image stage on its own.
 pub fn prepare_fields(img: &LumaImage, p: &LithophaneParams) -> Result<Fields, GenerateError> {
+    prepare_fields_with_alpha(img, None, p)
+}
+
+/// [`prepare_fields`] with the picture's alpha channel (`a · 65535`, same size
+/// as `img`), needed by the transparency outline.
+pub fn prepare_fields_with_alpha(
+    img: &LumaImage,
+    alpha: Option<&LumaImage>,
+    p: &LithophaneParams,
+) -> Result<Fields, GenerateError> {
     validate(p)?;
     if let Some(surface) = tube_surface(p) {
         return prepare_tube_fields(img, p, &surface);
+    }
+    if uses_cutout(p) {
+        return prepare_cutout_fields(img, alpha, p);
     }
     let (w, h) = (
         grid_size(p.width_mm, p.pitch),
@@ -392,6 +425,8 @@ pub fn prepare_fields(img: &LumaImage, p: &LithophaneParams) -> Result<Fields, G
         processed,
         processed_width: iw,
         processed_height: ih,
+        solid: None,
+        edge_thickness: frame,
     })
 }
 
@@ -424,7 +459,40 @@ pub fn build_mesh(fields: &Fields, p: &LithophaneParams) -> Result<Mesh, Generat
         holes: &fields.holes,
         back_cell_mm: BACK_CELL_MM,
     };
+    if let Some(solid) = &fields.solid {
+        let cut = CutoutInput {
+            width: fields.width,
+            height: fields.height,
+            pitch: fields.pitch,
+            top: &fields.top,
+            solid,
+            edge_thickness: fields.edge_thickness,
+            back_cell_mm: BACK_CELL_MM,
+        };
+        let width = (fields.width - 1) as f64 * fields.pitch;
+        let mut mesh = match p.shape {
+            Shape::Flat { orientation } => build_cutout(
+                &cut,
+                &FlatSurface {
+                    upright: orientation == Orientation::Upright,
+                },
+            )?,
+            Shape::Curved { arc_deg } | Shape::NightLight { arc_deg, .. } if arc_deg > 0.0 => {
+                build_cutout(
+                    &cut,
+                    &ArcSurface {
+                        radius: p.width_mm / arc_deg.to_radians(),
+                        width,
+                    },
+                )?
+            }
+            _ => build_cutout(&cut, &FlatSurface { upright: true })?,
+        };
+        mesh.center_on_bed();
+        return Ok(mesh);
+    }
     let mut mesh = match p.shape {
+        Shape::NightLight { .. } => unreachable!("night lights always use the cutout builder"),
         Shape::Flat { orientation } => build_sheet(
             &input,
             &FlatSurface {

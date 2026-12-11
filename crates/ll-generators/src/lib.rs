@@ -7,9 +7,11 @@
 
 mod demo;
 mod lithophane;
+mod outline;
 
 pub use demo::demo_image;
 pub use lithophane::{
     Base, Border, Fields, GenerateError, Holes, LithophaneParams, Orientation, Shape, build_mesh,
-    grid_size, prepare_fields,
+    grid_size, prepare_fields, prepare_fields_with_alpha,
 };
+pub use outline::Outline;

@@ -45,6 +45,21 @@ export interface EngineCore {
   validate(positions: Float32Array, indices: Uint32Array): ValidationReport;
 }
 
+/** Alpha as `a · 65535`, or `undefined` when every pixel is opaque. */
+export function alphaFromRgba(rgba: Uint8Array): Uint16Array | undefined {
+  let opaque = true;
+  for (let i = 3; i < rgba.length; i += 4) {
+    if (rgba[i] !== 255) {
+      opaque = false;
+      break;
+    }
+  }
+  if (opaque) return undefined;
+  const alpha = new Uint16Array(rgba.length / 4);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3]! * 257;
+  return alpha;
+}
+
 function takeLuma(buffer: Wasm.LumaBuffer): LumaImageData {
   try {
     return { width: buffer.width, height: buffer.height, data: buffer.takeData() };
@@ -61,8 +76,15 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
   const validate = (positions: Float32Array, indices: Uint32Array) =>
     ValidationReportSchema.parse(ll.validateMesh(positions, indices));
 
-  const downscale = (image: LumaImageData, maxSide: number) =>
-    takeLuma(ll.downscaleLuminance(image.data, image.width, image.height, maxSide));
+  const downscale = (image: LumaImageData, maxSide: number): LumaImageData => {
+    const out = takeLuma(ll.downscaleLuminance(image.data, image.width, image.height, maxSide));
+    if (image.alpha) {
+      out.alpha = takeLuma(
+        ll.downscaleLuminance(image.alpha, image.width, image.height, maxSide),
+      ).data;
+    }
+    return out;
+  };
 
   const prepare = (
     image: LumaImageData,
@@ -82,14 +104,21 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
     downscale,
     prepare,
     imageFromRgba(rgba, width, height) {
-      return { width, height, data: ll.luminanceFromRgba(rgba, width, height) };
+      const image: LumaImageData = {
+        width,
+        height,
+        data: ll.luminanceFromRgba(rgba, width, height),
+      };
+      const alpha = alphaFromRgba(rgba);
+      if (alpha) image.alpha = alpha;
+      return image;
     },
     demoImage(width, height, previewSide) {
       return prepare(takeLuma(ll.demoImage(width, height)), width, height, previewSide);
     },
     buildLithophane(image, params, options = {}) {
       const p = LithophaneParamsSchema.parse(params);
-      const build = ll.buildLithophane(image.data, image.width, image.height, p);
+      const build = ll.buildLithophane(image.data, image.width, image.height, p, image.alpha);
       const t0 = performance.now();
       let result: Omit<LithophaneResult, 'validation' | 'timings'>;
       let imageMs: number;

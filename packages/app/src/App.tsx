@@ -7,6 +7,7 @@ import { ImagePanel } from './imagePanel';
 import { DiagnosticsPanel, SpikePanel } from './panels';
 import { BuildPipeline } from './pipeline';
 import { ServicesContext } from './services';
+import { OutlinePanel } from './outlinePanel';
 import { ShapePanel } from './shapePanel';
 import { useAppStore } from './store';
 
@@ -48,6 +49,7 @@ export function App({ platform, engine }: AppProps) {
           <aside className="order-2 w-full shrink-0 overflow-y-auto border-line md:order-1 md:w-80 md:border-r">
             <ImagePanel />
             <ShapePanel />
+            <OutlinePanel />
           </aside>
           <main className="order-1 min-h-[50vh] flex-1 md:order-2">
             <ViewportArea />

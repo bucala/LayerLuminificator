@@ -36,6 +36,12 @@ export function slicerHints(p: LithophaneParams, volumeMm3: number | null): Slic
     { label: 'Supports', value: 'None' },
     { label: 'Filament', value: 'White or natural PLA; matte gives the smoothest glow' },
   ];
+  if (p.shape.kind === 'nightLight') {
+    hints.push({
+      label: 'Clip tab',
+      value: `${p.shape.tabWidthMm} × ${p.shape.tabHeightMm} mm; check it against your night light's slot before printing`,
+    });
+  }
   if (ring) {
     hints.push({ label: 'Brim', value: 'Optional; the ring stands on its own' });
   } else if (upright && p.base.heightMm <= 0) {

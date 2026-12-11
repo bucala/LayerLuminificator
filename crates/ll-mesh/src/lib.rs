@@ -6,10 +6,12 @@
 //! shape itself comes from a [`Surface`] that maps unrolled sheet coordinates
 //! into world space.
 
+mod cutout;
 mod sheet;
 mod surface;
 mod tube;
 
+pub use cutout::{CutoutInput, build_cutout};
 pub use sheet::{
     Hole, HolePatch, MAX_TRIANGLES, SheetError, SheetInput, build_sheet, hole_patch,
     relief_triangle_count,

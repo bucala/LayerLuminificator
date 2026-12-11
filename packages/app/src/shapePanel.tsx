@@ -10,15 +10,37 @@ export function ShapePanel() {
 
   const kind: ShapeKind = params.shape.kind;
   const setKind = (k: ShapeKind) =>
-    update((p) => ({
-      ...p,
-      shape:
-        k === 'curved'
-          ? { kind: 'curved', arcDeg: 120 }
-          : k === 'lampshade'
-            ? { kind: 'lampshade', topDiameterMm: 80, bottomDiameterMm: 80, reliefInside: true }
-            : { kind: 'flat', orientation: 'upright' },
-    }));
+    update((p) => {
+      switch (k) {
+        case 'curved':
+          return { ...p, shape: { kind: 'curved', arcDeg: 120 } };
+        case 'lampshade':
+          return {
+            ...p,
+            shape: {
+              kind: 'lampshade',
+              topDiameterMm: 80,
+              bottomDiameterMm: 80,
+              reliefInside: true,
+            },
+            outline: { kind: 'rect' },
+          };
+        case 'nightLight':
+          return {
+            ...p,
+            shape: { kind: 'nightLight', arcDeg: 0, tabWidthMm: 20, tabHeightMm: 8 },
+            widthMm: Math.min(p.widthMm, 80),
+            holes: { ...p.holes, count: 0 },
+            base: { ...p.base, heightMm: 0 },
+          };
+        default:
+          return { ...p, shape: { kind: 'flat', orientation: 'upright' } };
+      }
+    });
+  const night = params.shape.kind === 'nightLight' ? params.shape : null;
+  const setNight = (patch: Partial<NonNullable<typeof night>>) =>
+    update((p) => (p.shape.kind === 'nightLight' ? { ...p, shape: { ...p.shape, ...patch } } : p));
+  const cutout = night !== null || params.outline.kind !== 'rect';
   const shade = params.shape.kind === 'lampshade' ? params.shape : null;
   const setShade = (patch: Partial<NonNullable<typeof shade>>) =>
     update((p) => (p.shape.kind === 'lampshade' ? { ...p, shape: { ...p.shape, ...patch } } : p));
@@ -30,6 +52,7 @@ export function ShapePanel() {
           { value: 'flat', label: 'Flat' },
           { value: 'curved', label: 'Curved' },
           { value: 'lampshade', label: 'Lampshade' },
+          { value: 'nightLight', label: 'Night light' },
         ]}
         value={kind}
         onChange={setKind}
@@ -116,6 +139,37 @@ export function ShapePanel() {
           onChange={(arcDeg) => update((p) => ({ ...p, shape: { kind: 'curved', arcDeg } }))}
         />
       )}
+      {night && (
+        <>
+          <Slider
+            label="Panel curve (0 = flat)"
+            value={night.arcDeg}
+            min={0}
+            max={120}
+            step={5}
+            unit="°"
+            onChange={(arcDeg) => setNight({ arcDeg: arcDeg < 5 ? 0 : arcDeg })}
+          />
+          <Slider
+            label="Clip tab width"
+            value={night.tabWidthMm}
+            min={0}
+            max={60}
+            step={1}
+            unit="mm"
+            onChange={(tabWidthMm) => setNight({ tabWidthMm })}
+          />
+          <Slider
+            label="Clip tab height"
+            value={night.tabHeightMm}
+            min={0}
+            max={30}
+            step={1}
+            unit="mm"
+            onChange={(tabHeightMm) => setNight({ tabHeightMm })}
+          />
+        </>
+      )}
       <Slider
         label={shade ? 'Ring height (top and bottom)' : 'Frame width'}
         value={params.border.widthMm}
@@ -125,7 +179,7 @@ export function ShapePanel() {
         unit="mm"
         onChange={(widthMm) => update((p) => ({ ...p, border: { ...p.border, widthMm } }))}
       />
-      {!shade && (
+      {!shade && !cutout && (
         <>
           <Segmented
             label="Hanging holes"

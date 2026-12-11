@@ -107,6 +107,18 @@ impl ImageAdjust {
 /// the left edge as seen by the viewer. Each node averages the source area it
 /// covers (mip-mapped), so downsampling does not alias.
 pub fn sample_grid(img: &LumaImage, adjust: &ImageAdjust, gw: usize, gh: usize) -> Vec<f32> {
+    sample_grid_fill(img, adjust, gw, gh, 1.0)
+}
+
+/// [`sample_grid`] with a chosen value (in `[0, 1]`) for canvas corners left
+/// uncovered by the free rotation; alpha masks use 0 so they stay transparent.
+pub fn sample_grid_fill(
+    img: &LumaImage,
+    adjust: &ImageAdjust,
+    gw: usize,
+    gh: usize,
+    fill: f32,
+) -> Vec<f32> {
     assert!(gw >= 2 && gh >= 2);
     let pyramid = Pyramid::new(img.clone());
     let (sw, sh) = (pyramid.width() as f64, pyramid.height() as f64);
@@ -137,7 +149,7 @@ pub fn sample_grid(img: &LumaImage, adjust: &ImageAdjust, gw: usize, gh: usize) 
             let rx = cw * 0.5 + dx * cos - dy * sin;
             let ry = ch * 0.5 + dx * sin + dy * cos;
             if rx < 0.0 || ry < 0.0 || rx > cw || ry > ch {
-                out.push(1.0);
+                out.push(fill);
                 continue;
             }
             // Undo quarter turns (clockwise) to source coordinates.

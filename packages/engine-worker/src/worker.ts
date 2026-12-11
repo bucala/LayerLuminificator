@@ -14,7 +14,12 @@ const loadManifold = async () => {
 };
 
 const transferImage = (img: PreparedImage) =>
-  Comlink.transfer(img, [img.full.data.buffer, img.preview.data.buffer]);
+  Comlink.transfer(
+    img,
+    [img.full, img.preview].flatMap((l) =>
+      l.alpha ? [l.data.buffer, l.alpha.buffer] : [l.data.buffer],
+    ),
+  );
 
 const transferResult = (r: LithophaneResult) => {
   const { positions, indices, thickness } = r.mesh;

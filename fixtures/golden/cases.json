@@ -2,46 +2,94 @@
   {
     "name": "flat-tiny",
     "kind": "lithophane",
-    "image": { "width": 200, "height": 100 },
-    "params": { "widthMm": 20, "heightMm": 10, "pitch": 0.5, "border": { "widthMm": 0 } }
+    "image": {
+      "width": 200,
+      "height": 100
+    },
+    "params": {
+      "widthMm": 20,
+      "heightMm": 10,
+      "pitch": 0.5,
+      "border": {
+        "widthMm": 0
+      }
+    }
   },
   {
     "name": "flat-default",
     "kind": "lithophane",
-    "image": { "width": 1200, "height": 800 },
-    "params": { "widthMm": 100, "heightMm": 75, "pitch": 0.2 }
+    "image": {
+      "width": 1200,
+      "height": 800
+    },
+    "params": {
+      "widthMm": 100,
+      "heightMm": 75,
+      "pitch": 0.2
+    }
   },
   {
     "name": "flat-lying-holes",
     "kind": "lithophane",
-    "image": { "width": 600, "height": 600 },
+    "image": {
+      "width": 600,
+      "height": 600
+    },
     "params": {
-      "shape": { "kind": "flat", "orientation": "lying" },
+      "shape": {
+        "kind": "flat",
+        "orientation": "lying"
+      },
       "widthMm": 60,
       "heightMm": 60,
       "pitch": 0.15,
-      "mapping": { "mode": "linear" },
-      "holes": { "count": 2, "diameterMm": 3.5 }
+      "mapping": {
+        "mode": "linear"
+      },
+      "holes": {
+        "count": 2,
+        "diameterMm": 3.5
+      }
     }
   },
   {
     "name": "curved-base-hole",
     "kind": "lithophane",
-    "image": { "width": 900, "height": 600 },
+    "image": {
+      "width": 900,
+      "height": 600
+    },
     "params": {
-      "shape": { "kind": "curved", "arcDeg": 120 },
+      "shape": {
+        "kind": "curved",
+        "arcDeg": 120
+      },
       "widthMm": 90,
       "heightMm": 60,
       "pitch": 0.2,
-      "holes": { "count": 1 },
-      "base": { "heightMm": 5, "frontMm": 3, "backMm": 3 },
-      "image": { "contrast": 1.2, "gamma": 0.9, "smoothingMm": 0.3, "mirror": true }
+      "holes": {
+        "count": 1
+      },
+      "base": {
+        "heightMm": 5,
+        "frontMm": 3,
+        "backMm": 3
+      },
+      "image": {
+        "contrast": 1.2,
+        "gamma": 0.9,
+        "smoothingMm": 0.3,
+        "mirror": true
+      }
     }
   },
   {
     "name": "lampshade-frustum",
     "kind": "lithophane",
-    "image": { "width": 900, "height": 400 },
+    "image": {
+      "width": 900,
+      "height": 400
+    },
     "params": {
       "shape": {
         "kind": "lampshade",
@@ -52,13 +100,18 @@
       "widthMm": 188.5,
       "heightMm": 60,
       "pitch": 0.3,
-      "border": { "widthMm": 4 }
+      "border": {
+        "widthMm": 4
+      }
     }
   },
   {
     "name": "flat-curve-sharpen",
     "kind": "lithophane",
-    "image": { "width": 800, "height": 600 },
+    "image": {
+      "width": 800,
+      "height": 600
+    },
     "params": {
       "widthMm": 60,
       "heightMm": 45,
@@ -71,6 +124,67 @@
         ],
         "sharpenAmount": 1.2,
         "sharpenRadiusMm": 0.6
+      }
+    }
+  },
+  {
+    "name": "heart-curved",
+    "kind": "lithophane",
+    "image": {
+      "width": 800,
+      "height": 700
+    },
+    "params": {
+      "shape": {
+        "kind": "curved",
+        "arcDeg": 90
+      },
+      "widthMm": 60,
+      "heightMm": 52,
+      "pitch": 0.2,
+      "outline": {
+        "kind": "heart"
+      }
+    }
+  },
+  {
+    "name": "nightlight-oval",
+    "kind": "lithophane",
+    "image": {
+      "width": 700,
+      "height": 600
+    },
+    "params": {
+      "shape": {
+        "kind": "nightLight",
+        "arcDeg": 30,
+        "tabWidthMm": 18,
+        "tabHeightMm": 8
+      },
+      "widthMm": 70,
+      "heightMm": 60,
+      "pitch": 0.2,
+      "outline": {
+        "kind": "ellipse"
+      }
+    }
+  },
+  {
+    "name": "silhouette-dark",
+    "kind": "lithophane",
+    "image": {
+      "width": 900,
+      "height": 600
+    },
+    "params": {
+      "widthMm": 75,
+      "heightMm": 50,
+      "pitch": 0.25,
+      "outline": {
+        "kind": "luminance",
+        "threshold": 0.45,
+        "keepDark": true,
+        "smoothingMm": 0.5
       }
     }
   }
