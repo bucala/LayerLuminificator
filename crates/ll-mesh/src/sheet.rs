@@ -111,6 +111,8 @@ pub enum SheetError {
     EmptyOutline,
     /// Relief nodes along a cutout outline must share the edge thickness.
     CutoutEdgeNotFlat,
+    /// Sphere geometry that cannot be built (opening, collar or wall).
+    Sphere(String),
 }
 
 impl std::fmt::Display for SheetError {
@@ -156,6 +158,7 @@ impl std::fmt::Display for SheetError {
                     "the border along the outline must have constant thickness"
                 )
             }
+            Self::Sphere(m) => f.write_str(m),
         }
     }
 }

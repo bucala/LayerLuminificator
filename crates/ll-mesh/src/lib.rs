@@ -8,6 +8,7 @@
 
 mod cutout;
 mod sheet;
+mod sphere;
 mod surface;
 mod tube;
 
@@ -16,5 +17,6 @@ pub use sheet::{
     Hole, HolePatch, MAX_TRIANGLES, SheetError, SheetInput, build_sheet, hole_patch,
     relief_triangle_count,
 };
+pub use sphere::{SphereInput, SphereRim, SphereSurface, build_sphere, sphere_triangle_count};
 pub use surface::{ArcSurface, CHORD_TOLERANCE_MM, FlatSurface, Surface};
 pub use tube::{TubeInput, TubeSurface, build_tube};

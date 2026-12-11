@@ -11,7 +11,7 @@ export type ManifoldLoader = () => Promise<ManifoldToplevel>;
 
 let cached: Promise<ManifoldToplevel> | undefined;
 
-function loadOnce(load: ManifoldLoader): Promise<ManifoldToplevel> {
+export function loadOnce(load: ManifoldLoader): Promise<ManifoldToplevel> {
   cached ??= load().then((m) => {
     m.setup();
     return m;

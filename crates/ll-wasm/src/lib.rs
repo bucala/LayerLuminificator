@@ -308,3 +308,50 @@ pub fn read_archive(bytes: &[u8]) -> Result<ArchiveReader, JsError> {
         .map(|entries| ArchiveReader { entries })
         .map_err(js_err)
 }
+
+/// Collects parts for a multi-object 3MF package.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct ThreeMfBuilder {
+    parts: Vec<(String, Vec<f32>, Vec<u32>)>,
+}
+
+#[wasm_bindgen]
+impl ThreeMfBuilder {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(
+        &mut self,
+        name: String,
+        positions: Vec<f32>,
+        indices: Vec<u32>,
+    ) -> Result<(), JsError> {
+        check_buffers(positions.len(), indices.len())?;
+        let vertices = (positions.len() / 3) as u32;
+        if indices.iter().any(|&i| i >= vertices) {
+            return Err(JsError::new("index out of range"));
+        }
+        self.parts.push((name, positions, indices));
+        Ok(())
+    }
+
+    pub fn finish(&self, title: &str) -> Vec<u8> {
+        let objects: Vec<ll_export::ThreeMfObject> = self
+            .parts
+            .iter()
+            .map(|(name, positions, indices)| ll_export::ThreeMfObject {
+                name,
+                positions,
+                indices,
+            })
+            .collect();
+        let meta = ll_export::ThreeMfMeta {
+            title,
+            application: "LayerLuminificator",
+        };
+        ll_export::write_3mf_objects(&objects, &meta)
+    }
+}

@@ -187,5 +187,30 @@
         "smoothingMm": 0.5
       }
     }
+  },
+  {
+    "name": "sphere-e14",
+    "kind": "lithophane",
+    "image": {
+      "width": 1000,
+      "height": 400
+    },
+    "params": {
+      "shape": {
+        "kind": "sphere",
+        "diameterMm": 60,
+        "openingDeg": 45,
+        "reliefInside": true,
+        "collar": {
+          "kind": "e14"
+        }
+      },
+      "widthMm": 188.5,
+      "heightMm": 64.7,
+      "pitch": 0.3,
+      "border": {
+        "widthMm": 3
+      }
+    }
   }
 ]

@@ -54,6 +54,21 @@ pub(crate) fn uses_cutout(p: &LithophaneParams) -> bool {
 }
 
 pub(crate) fn validate_outline(p: &LithophaneParams) -> Result<(), GenerateError> {
+    if matches!(p.shape, Shape::Sphere { .. }) {
+        if uses_cutout(p) {
+            return Err(invalid("spheres use the full rectangular picture"));
+        }
+        if p.holes.count > 0 {
+            return Err(invalid(
+                "spheres have no hanging holes: mount them with a collar",
+            ));
+        }
+        if p.base.height_mm > 0.0 {
+            return Err(invalid(
+                "spheres stand on their own rim: the stand base is not available",
+            ));
+        }
+    }
     if !uses_cutout(p) {
         return Ok(());
     }
@@ -412,6 +427,7 @@ mod tests {
             r#"{ "outline": { "kind": "ellipse" }, "base": { "heightMm": 5 } }"#,
             r#"{ "outline": { "kind": "luminance", "threshold": 0.0, "keepDark": true } }"#,
             r#"{ "outline": { "kind": "heart" }, "shape": { "kind": "lampshade", "topDiameterMm": 60, "bottomDiameterMm": 60 } }"#,
+            r#"{ "outline": { "kind": "ellipse" }, "shape": { "kind": "sphere", "diameterMm": 80, "openingDeg": 45 } }"#,
         ] {
             assert!(
                 prepare_fields(&img, &params(extra)).is_err(),

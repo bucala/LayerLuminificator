@@ -8,10 +8,12 @@ import {
   PROJECT_FORMAT,
   PROJECT_VERSION,
   type ArchiveEntry,
+  type ExportPart,
   type LithophaneParams,
   type ProjectFile,
 } from '@ll/schemas';
 import { meshBounds, previewParams } from './derive';
+import { hintsAsText, slicerHints } from './hints';
 import { findProfile, saveActiveProfileId, saveCustomProfiles } from './profiles';
 import { buildKey, useAppStore, type ExportFormat, type TierResult } from './store';
 
@@ -31,6 +33,26 @@ const FILTERS = {
   },
 } satisfies Record<ExportFormat, FileTypeFilter>;
 
+const ZIP_FILTER: FileTypeFilter = {
+  description: 'ZIP archive of STL parts',
+  mime: 'application/zip',
+  extensions: ['zip'],
+};
+
+function printNotes(title: string, partNames: string[], hints: string): string {
+  return [
+    `# ${title}`,
+    '',
+    'Parts in this archive (shared bed coordinates, one STL each):',
+    '',
+    ...partNames.map((n) => `- ${n}`),
+    '',
+    '## Slicer settings for the lithophane',
+    '',
+    hints,
+    '',
+  ].join('\n');
+}
 export const PROJECT_FILTER: FileTypeFilter = {
   description: 'LayerLuminificator project',
   mime: 'application/zip',
@@ -323,16 +345,51 @@ export class BuildPipeline {
       const shape = p.shape.kind === 'curved' ? `curved ${p.shape.arcDeg}deg` : p.shape.kind;
       const base = safeBase(this.#store.getState().image?.name ?? 'lithophane', 'lithophane');
       const { positions, indices } = tier.result.mesh;
-      const bytes =
-        format === 'stl'
-          ? await this.#engine.writeStl(
-              positions,
-              indices,
-              `LayerLuminificator ${shape} ${p.widthMm}x${p.heightMm}mm`,
-            )
-          : await this.#engine.write3mf(positions, indices, `${base} (${shape} lithophane)`);
-      const file = `${base}-${p.shape.kind}-${Math.round(p.widthMm)}x${Math.round(p.heightMm)}.${format}`;
-      const saved = await platform.saveFile(bytes, file, FILTERS[format]);
+      const parts = tier.result.parts;
+      const broken = parts.find((part) => part.validation && !part.validation.isWatertight);
+      if (broken) {
+        set({ error: `The ${broken.name} did not pass validation, so nothing was exported.` });
+        return;
+      }
+      const stem = `${base}-${p.shape.kind}-${Math.round(p.widthMm)}x${Math.round(p.heightMm)}`;
+      let bytes: Uint8Array;
+      let file: string;
+      let filter = FILTERS[format];
+      if (parts.length === 0) {
+        bytes =
+          format === 'stl'
+            ? await this.#engine.writeStl(
+                positions,
+                indices,
+                `LayerLuminificator ${shape} ${p.widthMm}x${p.heightMm}mm`,
+              )
+            : await this.#engine.write3mf(positions, indices, `${base} (${shape} lithophane)`);
+        file = `${stem}.${format}`;
+      } else {
+        const all: ExportPart[] = [
+          { name: 'lithophane', positions, indices },
+          ...parts.map((part) => ({
+            name: part.name,
+            positions: part.mesh.positions,
+            indices: part.mesh.indices,
+          })),
+        ];
+        if (format === '3mf') {
+          bytes = await this.#engine.write3mfParts(all, `${base} (${shape} lithophane)`);
+          file = `${stem}.3mf`;
+        } else {
+          const s = this.#store.getState();
+          const notes = printNotes(
+            `${base} (${shape} lithophane)`,
+            all.map((part) => part.name),
+            hintsAsText(slicerHints(p, v.signedVolume, s.printer)),
+          );
+          bytes = await this.#engine.writeStlZip(all, notes);
+          file = `${stem}-stl.zip`;
+          filter = ZIP_FILTER;
+        }
+      }
+      const saved = await platform.saveFile(bytes, file, filter);
       if (saved.saved) {
         const mb = (bytes.length / 1e6).toFixed(1);
         set({ notice: `Saved ${saved.path ?? file} (${mb} MB)` });

@@ -2,7 +2,7 @@ import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
-import { Object3D, type PerspectiveCamera, Vector3 } from 'three';
+import { Box3, Object3D, type PerspectiveCamera, Sphere, Vector3 } from 'three';
 
 import type { MeshPayload } from '@ll/schemas';
 import {
@@ -29,6 +29,8 @@ export interface ViewportStats {
 
 export interface ViewportProps {
   mesh: MeshPayload | null;
+  /** Accessory parts (housing, spider…), drawn opaque beside the lithophane. */
+  parts?: readonly MeshPayload[];
   mode: RenderMode;
   backlight?: BacklightSettings;
   /** Heatmap colour range in mm; defaults to the mesh's own range. */
@@ -39,6 +41,7 @@ export interface ViewportProps {
 
 export function Viewport({
   mesh,
+  parts,
   mode,
   backlight,
   heatmapRange,
@@ -70,6 +73,7 @@ export function Viewport({
         {mesh && (
           <MeshView
             mesh={mesh}
+            parts={parts ?? NO_PARTS}
             mode={mode}
             backlight={backlight ?? DEFAULT_BACKLIGHT}
             heatmapRange={heatmapRange}
@@ -81,18 +85,24 @@ export function Viewport({
   );
 }
 
+const NO_PARTS: readonly MeshPayload[] = [];
+
 function MeshView({
   mesh,
+  parts,
   mode,
   backlight,
   heatmapRange,
 }: {
   mesh: MeshPayload;
+  parts: readonly MeshPayload[];
   mode: RenderMode;
   backlight: BacklightSettings;
   heatmapRange: [number, number] | undefined;
 }) {
   const geometry = useMemo(() => buildGeometry(mesh), [mesh]);
+  const partGeometries = useMemo(() => parts.map(buildGeometry), [parts]);
+  useEffect(() => () => partGeometries.forEach((g) => g.dispose()), [partGeometries]);
   const heatmap = useMemo(() => createHeatmapMaterial(), []);
   const lit = useMemo(() => createBacklightMaterial(), []);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -107,20 +117,30 @@ function MeshView({
 
   useEffect(() => applyBacklight(lit, backlight), [lit, backlight]);
 
-  const center = useMemo(() => {
-    const c = new Vector3();
-    geometry.boundingBox?.getCenter(c);
-    return c;
-  }, [geometry]);
+  const fit = useMemo(() => {
+    const box = new Box3();
+    for (const g of [geometry, ...partGeometries]) if (g.boundingBox) box.union(g.boundingBox);
+    const sphere = box.isEmpty()
+      ? new Sphere(new Vector3(), 50)
+      : box.getBoundingSphere(new Sphere());
+    return { center: sphere.center, radius: sphere.radius };
+  }, [geometry, partGeometries]);
 
   const custom = mode === 'heatmap' ? heatmap : mode === 'backlight' ? lit : undefined;
   return (
     <>
-      <FitCamera
-        geometryKey={geometry.uuid}
-        center={center}
-        radius={geometry.boundingSphere?.radius ?? 50}
-      />
+      <FitCamera geometryKey={geometry.uuid} center={fit.center} radius={fit.radius} />
+      {partGeometries.map((g) => (
+        <mesh key={g.uuid} geometry={g}>
+          <meshStandardMaterial
+            color={mode === 'backlight' ? '#2a2c31' : '#8f9aa8'}
+            roughness={0.7}
+            metalness={0}
+            flatShading
+            wireframe={mode === 'wireframe'}
+          />
+        </mesh>
+      ))}
       <mesh geometry={geometry} material={custom}>
         {!custom && (
           <meshStandardMaterial

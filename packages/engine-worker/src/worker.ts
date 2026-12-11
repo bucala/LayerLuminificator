@@ -4,7 +4,8 @@ import init, * as ll from '@ll/engine-wasm';
 import manifoldWasmUrl from 'manifold-3d/manifold.wasm?url';
 import type { EngineApi, LithophaneResult, PreparedImage } from '@ll/schemas';
 import { createEngineCore, detectWasmSimd } from './core';
-import { runManifoldSpike } from './manifold';
+import { boundsOf, buildAccessories, needsAccessories } from './accessories';
+import { loadOnce, runManifoldSpike } from './manifold';
 
 const ready = init().then(() => createEngineCore(ll));
 
@@ -21,15 +22,15 @@ const transferImage = (img: PreparedImage) =>
     ),
   );
 
-const transferResult = (r: LithophaneResult) => {
-  const { positions, indices, thickness } = r.mesh;
-  return Comlink.transfer(r, [
-    positions.buffer,
-    indices.buffer,
-    thickness.buffer,
+const transferResult = (r: LithophaneResult) =>
+  Comlink.transfer(r, [
+    ...[r.mesh, ...r.parts.map((p) => p.mesh)].flatMap((m) => [
+      m.positions.buffer,
+      m.indices.buffer,
+      m.thickness.buffer,
+    ]),
     r.processed.data.buffer,
   ]);
-};
 
 async function decode(bytes: Uint8Array, maxSide: number) {
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>]);
@@ -83,7 +84,18 @@ const api: EngineApi = {
   },
   async buildLithophane(image, params, options) {
     const engine = await ready;
-    return transferResult(engine.buildLithophane(image, params, options));
+    const result = engine.buildLithophane(image, params, options);
+    if (needsAccessories(params)) {
+      const wasm = await loadOnce(loadManifold);
+      result.parts = buildAccessories(
+        wasm,
+        engine,
+        params,
+        boundsOf(result.mesh.positions),
+        options?.validate ?? false,
+      );
+    }
+    return transferResult(result);
   },
   async writeStl(positions, indices, header) {
     const engine = await ready;
@@ -107,6 +119,16 @@ const api: EngineApi = {
       entries,
       entries.map((e) => e.data.buffer),
     );
+  },
+  async write3mfParts(parts, title) {
+    const engine = await ready;
+    const bytes = engine.write3mfParts(parts, title);
+    return Comlink.transfer(bytes, [bytes.buffer]);
+  },
+  async writeStlZip(parts, notes) {
+    const engine = await ready;
+    const bytes = engine.writeStlZip(parts, notes);
+    return Comlink.transfer(bytes, [bytes.buffer]);
   },
   async manifoldSpike() {
     return runManifoldSpike(await ready, loadManifold);

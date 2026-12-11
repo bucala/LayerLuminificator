@@ -3,8 +3,9 @@ use ll_image::{
     ImageAdjust, LumaImage, ThicknessMapping, gaussian_blur, sample_grid, tone_grid, unsharp_mask,
 };
 use ll_mesh::{
-    ArcSurface, CutoutInput, FlatSurface, Hole, SheetError, SheetInput, TubeInput, TubeSurface,
-    build_cutout, build_sheet, build_tube, hole_patch,
+    ArcSurface, CutoutInput, FlatSurface, Hole, MAX_TRIANGLES, SheetError, SheetInput, SphereInput,
+    SphereSurface, TubeInput, TubeSurface, build_cutout, build_sheet, build_sphere, build_tube,
+    hole_patch, sphere_triangle_count,
 };
 use serde::Deserialize;
 
@@ -51,10 +52,77 @@ pub enum Shape {
         tab_width_mm: f64,
         tab_height_mm: f64,
     },
+    /// Moon lamp: a sphere standing opening-down on a flat rim. `diameter_mm`
+    /// is the back surface (the outside when `relief_inside`); `opening_deg` is
+    /// the polar angle of the opening measured from the bottom pole. The
+    /// picture wraps the circumference equirectangularly, its top edge at the
+    /// border-wide solid cap around the top pole and its bottom edge a border
+    /// width above the rim. `width_mm` and `height_mm` are ignored (see
+    /// [`sphere_picture_size`]).
+    Sphere {
+        diameter_mm: f64,
+        opening_deg: f64,
+        #[serde(default = "default_true")]
+        relief_inside: bool,
+        #[serde(default)]
+        collar: Collar,
+    },
 }
 
 fn default_true() -> bool {
     true
+}
+
+/// Mounting flange across the sphere opening, its underside flush with the rim.
+///
+/// The lamp-holder presets size the hole for the threaded sleeve of the
+/// holder, so the flange is clamped between the holder and its shade ring
+/// (the ring itself is wider than the hole). Sleeve diameters are typical
+/// rather than standardised: E14 holders with a shade-ring thread are about
+/// 28-29 mm across the thread and E27 holders about 39-40 mm, so the presets
+/// use 29 and 40 mm plus [`COLLAR_CLEARANCE_MM`]. Holders vary by maker;
+/// `Custom` covers the rest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Collar {
+    /// Open bottom with a flat rim.
+    #[default]
+    None,
+    /// E14 (small Edison screw) holder with shade ring.
+    E14,
+    /// E27 (Edison screw) holder with shade ring.
+    E27,
+    /// Sits over a puck light of the given diameter.
+    Puck { diameter_mm: f64 },
+    /// Exact hole diameter, no clearance added.
+    Custom { hole_diameter_mm: f64 },
+}
+
+/// Diametral clearance added to the collar presets (mm).
+pub const COLLAR_CLEARANCE_MM: f64 = 0.5;
+/// Diametral clearance around a puck light (mm).
+pub const PUCK_CLEARANCE_MM: f64 = 1.0;
+const E14_SLEEVE_MM: f64 = 29.0;
+const E27_SLEEVE_MM: f64 = 40.0;
+/// Narrowest flange the collar may leave between hole and sphere wall (mm).
+pub const MIN_FLANGE_MM: f64 = 3.0;
+/// Smallest solid cap and rim band, even with no border (mm of arc).
+const MIN_SPHERE_BAND_MM: f64 = 1.0;
+
+impl Collar {
+    pub fn hole_diameter_mm(&self) -> Option<f64> {
+        match *self {
+            Self::None => None,
+            Self::E14 => Some(E14_SLEEVE_MM + COLLAR_CLEARANCE_MM),
+            Self::E27 => Some(E27_SLEEVE_MM + COLLAR_CLEARANCE_MM),
+            Self::Puck { diameter_mm } => Some(diameter_mm + PUCK_CLEARANCE_MM),
+            Self::Custom { hole_diameter_mm } => Some(hole_diameter_mm),
+        }
+    }
 }
 
 /// Steepest lampshade wall, from vertical, that still prints without supports.
@@ -245,7 +313,194 @@ fn validate(p: &LithophaneParams) -> Result<(), GenerateError> {
             return Err(invalid("rings leave no room for the picture"));
         }
     }
-    validate_outline(p)
+    validate_outline(p)?;
+    if let Some(surface) = sphere_surface(p) {
+        validate_sphere(p, &surface)?;
+    }
+    Ok(())
+}
+
+fn validate_sphere(p: &LithophaneParams, surface: &SphereSurface) -> Result<(), GenerateError> {
+    let Shape::Sphere {
+        diameter_mm,
+        opening_deg,
+        collar,
+        ..
+    } = p.shape
+    else {
+        return Ok(());
+    };
+    if !(30.0..=300.0).contains(&diameter_mm) {
+        return Err(invalid("sphere diameter must be between 30 and 300 mm"));
+    }
+    if !(10.0..=90.0).contains(&opening_deg) {
+        return Err(invalid(
+            "sphere opening angle must be between 10 and 90 degrees",
+        ));
+    }
+    if let Collar::Puck { diameter_mm: d }
+    | Collar::Custom {
+        hole_diameter_mm: d,
+    } = collar
+        && !(d.is_finite() && d > 0.0)
+    {
+        return Err(invalid("collar diameter must be positive"));
+    }
+    if surface.frame >= surface.radius * 0.25 {
+        return Err(invalid("border thickness is too large for this sphere"));
+    }
+    let rim = surface.rim();
+    let opening_mm = 2.0 * rim.inner_radius;
+    match surface.hole_radius {
+        Some(rh) if rim.inner_radius < rh + MIN_FLANGE_MM => {
+            return Err(invalid(format!(
+                "the opening is {opening_mm:.1} mm across inside, too small for a {:.1} mm collar hole with a {MIN_FLANGE_MM} mm flange: increase the opening angle or the diameter",
+                2.0 * rh
+            )));
+        }
+        None if rim.inner_radius < 1.0 || rim.outer_radius - rim.inner_radius < 1.0 => {
+            return Err(invalid(
+                "the opening is too small for the wall thickness: increase the opening angle or use a collar",
+            ));
+        }
+        _ => {}
+    }
+    let (cap, band) = sphere_bands(p);
+    if surface.arc_length() - cap - band < 5.0 * p.pitch.max(1.0) {
+        return Err(invalid("border leaves no room for the picture"));
+    }
+    let triangles = sphere_triangle_count(surface, p.pitch, BACK_CELL_MM)?;
+    if triangles > MAX_TRIANGLES {
+        return Err(invalid(format!(
+            "pitch {} mm is too fine for this sphere: about {:.0} million triangles, the limit is {:.0} million",
+            p.pitch,
+            triangles as f64 / 1e6,
+            MAX_TRIANGLES as f64 / 1e6
+        )));
+    }
+    Ok(())
+}
+
+fn sphere_surface(p: &LithophaneParams) -> Option<SphereSurface> {
+    match p.shape {
+        Shape::Sphere {
+            diameter_mm,
+            opening_deg,
+            relief_inside,
+            collar,
+        } => Some(SphereSurface {
+            radius: diameter_mm * 0.5,
+            opening: opening_deg.to_radians(),
+            relief_inside,
+            frame: frame_thickness(p) as f64,
+            hole_radius: collar.hole_diameter_mm().map(|d| d * 0.5),
+        }),
+        _ => None,
+    }
+}
+
+/// Arc lengths of the solid top cap and of the solid band above the rim.
+fn sphere_bands(p: &LithophaneParams) -> (f64, f64) {
+    let band = p.border.width_mm.max(MIN_SPHERE_BAND_MM);
+    (band, band)
+}
+
+/// Picture size on a sphere in mm, `[circumference, arc length]`: the
+/// equator of the back surface and the arc from the top cap down to the rim
+/// band, `π·D` and `D/2 · (π − opening) − 2 · max(border, 1)`.
+pub fn sphere_picture_size(p: &LithophaneParams) -> Option<[f64; 2]> {
+    let surface = sphere_surface(p)?;
+    let (cap, band) = sphere_bands(p);
+    Some([
+        std::f64::consts::TAU * surface.radius,
+        surface.arc_length() - cap - band,
+    ])
+}
+
+/// Nodes around a sphere's picture grid: the back equator at the pitch.
+fn sphere_columns(surface: &SphereSurface, pitch: f64) -> usize {
+    ((std::f64::consts::TAU * surface.radius / pitch).round() as usize).max(24)
+}
+
+/// Samples the picture on a regular `columns × rows` grid over the
+/// equirectangular picture region (row 0 = bottom, column 0 at the seam);
+/// [`build_mesh`] interpolates it at every sphere node.
+fn prepare_sphere_fields(
+    img: &LumaImage,
+    p: &LithophaneParams,
+    surface: &SphereSurface,
+) -> Result<Fields, GenerateError> {
+    let [_, arc] = sphere_picture_size(p).expect("sphere shape");
+    let h = grid_size(arc, p.pitch);
+    let w = sphere_columns(surface, p.pitch);
+    // One extra column so the picture's left and right edges meet at the seam.
+    let wide = sample_grid(img, &p.image, w + 1, h);
+    let mut grey: Vec<f32> = wide
+        .chunks_exact(w + 1)
+        .flat_map(|row| row[..w].iter().copied())
+        .collect();
+    finish_grey(&mut grey, w, h, p);
+    let processed: Vec<u8> = grey.iter().map(|&g| (g * 255.0).round() as u8).collect();
+    p.mapping.map_in_place(&mut grey);
+    let frame = frame_thickness(p);
+    Ok(Fields {
+        width: w,
+        height: h,
+        pitch: arc / (h - 1) as f64,
+        top: grey,
+        back_rows: vec![0.0; h],
+        holes: Vec::new(),
+        processed,
+        processed_width: w,
+        processed_height: h,
+        solid: None,
+        edge_thickness: frame,
+    })
+}
+
+fn build_sphere_mesh(
+    fields: &Fields,
+    p: &LithophaneParams,
+    surface: &SphereSurface,
+) -> Result<Mesh, GenerateError> {
+    let (cap, band) = sphere_bands(p);
+    let arc = surface.arc_length() - cap - band;
+    let (w, h, grid) = (fields.width, fields.height, &fields.top);
+    if w < 2 || h < 2 || grid.len() != w * h {
+        return Err(SheetError::LengthMismatch {
+            what: "sphere picture",
+            expected: w * h,
+            actual: grid.len(),
+        }
+        .into());
+    }
+    // Builder u = 0 is the seam (back) and increases left to right seen from
+    // outside, matching picture x, so no mirroring is needed for either side.
+    let thickness = |u: f64, s: f64| -> f32 {
+        let v = ((s - cap) / arc).clamp(0.0, 1.0);
+        let y = (1.0 - v) * (h - 1) as f64;
+        let x = u.rem_euclid(1.0) * w as f64;
+        let (j0, i0) = (y.floor() as usize, x.floor() as usize);
+        let (j0, i0) = (j0.min(h - 2), i0.min(w - 1));
+        let (fy, fx) = ((y - j0 as f64) as f32, (x - i0 as f64) as f32);
+        let i1 = (i0 + 1) % w;
+        let at = |i: usize, j: usize| grid[j * w + i];
+        let lo = at(i0, j0) + (at(i1, j0) - at(i0, j0)) * fx;
+        let hi = at(i0, j0 + 1) + (at(i1, j0 + 1) - at(i0, j0 + 1)) * fx;
+        lo + (hi - lo) * fy
+    };
+    let mut mesh = build_sphere(
+        &SphereInput {
+            pitch: p.pitch,
+            cap_mm: cap,
+            band_mm: band,
+            thickness: &thickness,
+            back_cell_mm: BACK_CELL_MM,
+        },
+        surface,
+    )?;
+    mesh.center_on_bed();
+    Ok(mesh)
 }
 
 fn tube_surface(p: &LithophaneParams) -> Option<TubeSurface> {
@@ -357,6 +612,9 @@ pub fn prepare_fields_with_alpha(
     if let Some(surface) = tube_surface(p) {
         return prepare_tube_fields(img, p, &surface);
     }
+    if let Some(surface) = sphere_surface(p) {
+        return prepare_sphere_fields(img, p, &surface);
+    }
     if uses_cutout(p) {
         return prepare_cutout_fields(img, alpha, p);
     }
@@ -450,6 +708,9 @@ fn hanging_holes(p: &LithophaneParams, w: usize, h: usize) -> Vec<Hole> {
 /// Meshes prepared fields with the shape's surface and centres the result on
 /// the bed (XY centred, lowest point at Z = 0).
 pub fn build_mesh(fields: &Fields, p: &LithophaneParams) -> Result<Mesh, GenerateError> {
+    if let Some(surface) = sphere_surface(p) {
+        return build_sphere_mesh(fields, p, &surface);
+    }
     let input = SheetInput {
         width: fields.width,
         height: fields.height,
@@ -493,6 +754,7 @@ pub fn build_mesh(fields: &Fields, p: &LithophaneParams) -> Result<Mesh, Generat
     }
     let mut mesh = match p.shape {
         Shape::NightLight { .. } => unreachable!("night lights always use the cutout builder"),
+        Shape::Sphere { .. } => unreachable!("spheres are built above"),
         Shape::Flat { orientation } => build_sheet(
             &input,
             &FlatSurface {
@@ -689,6 +951,216 @@ mod tests {
         }
     }
 
+    fn sphere(shape: &str, pitch: f64) -> LithophaneParams {
+        with(&format!(
+            r#"{{ "shape": {shape}, "widthMm": 1, "heightMm": 1, "pitch": {pitch}, "border": {{ "widthMm": 2 }} }}"#
+        ))
+    }
+
+    #[test]
+    fn sphere_parses_defaults() {
+        let p = sphere(
+            r#"{ "kind": "sphere", "diameterMm": 100, "openingDeg": 45 }"#,
+            0.5,
+        );
+        assert_eq!(
+            p.shape,
+            Shape::Sphere {
+                diameter_mm: 100.0,
+                opening_deg: 45.0,
+                relief_inside: true,
+                collar: Collar::None
+            }
+        );
+        let p = sphere(
+            r#"{ "kind": "sphere", "diameterMm": 100, "openingDeg": 45, "reliefInside": false, "collar": { "kind": "puck", "diameterMm": 70 } }"#,
+            0.5,
+        );
+        assert!(matches!(
+            p.shape,
+            Shape::Sphere { relief_inside: false, collar: Collar::Puck { diameter_mm }, .. } if diameter_mm == 70.0
+        ));
+        let [w, h] = sphere_picture_size(&p).unwrap();
+        assert!((w - std::f64::consts::PI * 100.0).abs() < 1e-9);
+        assert!((h - (50.0 * (std::f64::consts::PI - 45f64.to_radians()) - 4.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn sphere_collars_are_watertight_and_flat() {
+        for (collar, inside, hole) in [
+            (r#"{ "kind": "none" }"#, true, None),
+            (r#"{ "kind": "none" }"#, false, None),
+            (r#"{ "kind": "e14" }"#, true, Some(29.5)),
+            (r#"{ "kind": "e27" }"#, false, Some(40.5)),
+            (r#"{ "kind": "puck", "diameterMm": 60 }"#, true, Some(61.0)),
+            (
+                r#"{ "kind": "custom", "holeDiameterMm": 35 }"#,
+                false,
+                Some(35.0),
+            ),
+        ] {
+            let p = sphere(
+                &format!(
+                    r#"{{ "kind": "sphere", "diameterMm": 100, "openingDeg": 50, "reliefInside": {inside}, "collar": {collar} }}"#
+                ),
+                0.6,
+            );
+            let (f, m) = generate(&p);
+            let r = validate(&m);
+            assert!(r.is_watertight, "{collar}: {r:?}");
+            assert_eq!((r.genus, r.shells), (Some(0), 1), "{collar}");
+            assert_eq!(f.processed_width, f.width);
+            let (min, max) = m.bounds().unwrap();
+            assert!(min.z.abs() < 1e-6, "{collar}: rests on the bed");
+            let surface = sphere_surface(&p).unwrap();
+            assert!((max.z - surface.height()).abs() < 1e-3, "{collar}");
+            let on_bed: Vec<_> = (0..m.vertex_count() as u32)
+                .map(|i| m.vertex(i))
+                .filter(|v| v.z.abs() < 1e-4)
+                .collect();
+            // The relief can make the bounding box (and so the bed centring)
+            // asymmetric; the bottom rings are exact circles about the axis.
+            let (lo, hi) = on_bed
+                .iter()
+                .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), v| {
+                    (
+                        [lo[0].min(v.x), lo[1].min(v.y)],
+                        [hi[0].max(v.x), hi[1].max(v.y)],
+                    )
+                });
+            let (cx, cy) = ((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5);
+            let rho = |x: f64, y: f64| (x - cx).hypot(y - cy);
+            let outer_rim = surface.rim().outer_radius;
+            assert!(
+                on_bed
+                    .iter()
+                    .any(|v| (rho(v.x, v.y) - outer_rim).abs() < 0.05)
+            );
+            if let Some(d) = hole {
+                // The flange underside lies on the bed out to the hole edge.
+                let edge = on_bed
+                    .iter()
+                    .filter(|v| (rho(v.x, v.y) - d * 0.5).abs() < 0.05)
+                    .count();
+                assert!(edge >= 8, "{collar}: {edge}");
+                let flange_top = surface.frame;
+                let min_r = (0..m.vertex_count() as u32)
+                    .map(|i| m.vertex(i))
+                    .filter(|v| v.z < flange_top - 0.01)
+                    .filter(|v| rho(v.x, v.y) < d * 0.5 - 0.05)
+                    .count();
+                assert_eq!(min_r, 0, "{collar}: nothing reaches into the hole");
+            }
+        }
+    }
+
+    #[test]
+    fn sphere_picture_is_upright_and_unmirrored() {
+        // Left half black (thick), right half white (thin). Seen from −Y, the
+        // front, black must be on the viewer's left (−X).
+        let img = LumaImage::new(2, 1, vec![0, 65535]).unwrap();
+        // Top half black, bottom half white: thick near the top pole.
+        let img_v = LumaImage::new(1, 2, vec![0, 65535]).unwrap();
+        for inside in [true, false] {
+            let p = sphere(
+                &format!(
+                    r#"{{ "kind": "sphere", "diameterMm": 80, "openingDeg": 50, "reliefInside": {inside} }}"#
+                ),
+                0.6,
+            );
+            // Keep test on [x, y, z].
+            let mean_t = |img: &LumaImage, keep: &dyn Fn([f64; 3]) -> bool| {
+                let m = build_mesh(&prepare_fields(img, &p).unwrap(), &p).unwrap();
+                let (sum, n) = (0..m.vertex_count() as u32)
+                    .filter(|&i| keep(m.vertex(i).to_array()))
+                    .fold((0.0, 0), |(s, n), i| (s + m.thickness[i as usize], n + 1));
+                assert!(n > 10);
+                sum / n as f32
+            };
+            let height = sphere_surface(&p).unwrap().height();
+            // The 2-pixel pictures ramp between pixel centres, so probe a
+            // quarter turn either side of the front (picture x = 1/4 and 3/4).
+            let side = |[_, y, z]: [f64; 3]| (z - height * 0.5).abs() < 5.0 && y.abs() < 10.0;
+            let left = mean_t(&img, &|v| side(v) && v[0] < -20.0);
+            let right = mean_t(&img, &|v| side(v) && v[0] > 20.0);
+            assert!(left > 2.5 && right < 1.2, "{inside}: {left} {right}");
+            let upper = mean_t(&img_v, &|v| (v[2] - height * 0.93).abs() < 1.5);
+            let lower = mean_t(&img_v, &|v| (v[2] - height * 0.2).abs() < 1.5);
+            assert!(upper > 2.5 && lower < 1.2, "{inside}: {upper} {lower}");
+        }
+    }
+
+    #[test]
+    fn sphere_rejects_bad_parameters() {
+        let img = demo_image(64, 48);
+        for (shape, extra) in [
+            (
+                r#"{ "kind": "sphere", "diameterMm": 20, "openingDeg": 45 }"#,
+                "",
+            ),
+            (
+                r#"{ "kind": "sphere", "diameterMm": 100, "openingDeg": 5 }"#,
+                "",
+            ),
+            (
+                r#"{ "kind": "sphere", "diameterMm": 100, "openingDeg": 95 }"#,
+                "",
+            ),
+            (
+                r#"{ "kind": "sphere", "diameterMm": 60, "openingDeg": 20, "collar": { "kind": "e27" } }"#,
+                "",
+            ),
+            (
+                r#"{ "kind": "sphere", "diameterMm": 60, "openingDeg": 45, "collar": { "kind": "custom", "holeDiameterMm": -3 } }"#,
+                "",
+            ),
+            (
+                r#"{ "kind": "sphere", "diameterMm": 100, "openingDeg": 45 }"#,
+                r#", "holes": { "count": 1 }"#,
+            ),
+            (
+                r#"{ "kind": "sphere", "diameterMm": 100, "openingDeg": 45 }"#,
+                r#", "base": { "heightMm": 4 }"#,
+            ),
+            (
+                r#"{ "kind": "sphere", "diameterMm": 100, "openingDeg": 45 }"#,
+                r#", "outline": { "kind": "heart" }"#,
+            ),
+            (
+                r#"{ "kind": "sphere", "diameterMm": 300, "openingDeg": 45 }"#,
+                r#", "pitch": 0.05"#,
+            ),
+        ] {
+            let p = with(&format!(r#"{{ "shape": {shape}{extra} }}"#));
+            let err = prepare_fields(&img, &p).expect_err(&format!("{shape}{extra} should fail"));
+            assert!(matches!(err, GenerateError::InvalidParameter(_)), "{err}");
+        }
+    }
+
+    #[test]
+    #[ignore = "timing benchmark; run with --ignored --nocapture"]
+    fn sphere_120mm_timing() {
+        let p = sphere(
+            r#"{ "kind": "sphere", "diameterMm": 120, "openingDeg": 45, "collar": { "kind": "e27" } }"#,
+            0.15,
+        );
+        let img = demo_image(1600, 1200);
+        let t0 = std::time::Instant::now();
+        let f = prepare_fields(&img, &p).unwrap();
+        let t1 = std::time::Instant::now();
+        let m = build_mesh(&f, &p).unwrap();
+        let t2 = std::time::Instant::now();
+        let r = validate(&m);
+        assert!(r.is_watertight, "{r:?}");
+        println!(
+            "sphere 120 mm @ 0.15 mm: {} triangles, {} vertices, prepare {:?}, build {:?}, validate {:?}",
+            m.triangle_count(),
+            m.vertex_count(),
+            t1 - t0,
+            t2 - t1,
+            t2.elapsed()
+        );
+    }
     #[test]
     fn darker_pixels_are_thicker() {
         let p = params(BASE_JSON);

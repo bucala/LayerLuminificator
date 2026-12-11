@@ -49,6 +49,32 @@ export const ThicknessMappingSchema = z
   });
 export type ThicknessMapping = z.infer<typeof ThicknessMappingSchema>;
 
+/** Lamp-fitting hole sizes (mm) for spiders and collars. */
+export const FITTING_HOLE_MM = { e14: 29.5, e27: 40.5 } as const;
+
+/** Spider that sits in the top opening of a lampshade and holds a lamp fitting. */
+export const SpiderSchema = z.object({
+  kind: z.enum(['none', 'e14', 'e27', 'custom']),
+  /** Hub hole for `custom`; presets use `FITTING_HOLE_MM`. */
+  holeDiameterMm: z.number().min(5).max(120),
+  spokes: z.number().int().min(3).max(6),
+});
+export type Spider = z.infer<typeof SpiderSchema>;
+export const DEFAULT_SPIDER: Spider = { kind: 'none', holeDiameterMm: 29.5, spokes: 3 };
+
+/**
+ * Flange across a sphere's bottom opening. Presets add clearance in the
+ * engine: E14 29.5 mm, E27 40.5 mm, puck = diameter + 1 mm; `custom` is exact.
+ */
+export const CollarSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('none') }),
+  z.object({ kind: z.literal('e14') }),
+  z.object({ kind: z.literal('e27') }),
+  z.object({ kind: z.literal('puck'), diameterMm: z.number().min(20).max(200) }),
+  z.object({ kind: z.literal('custom'), holeDiameterMm: z.number().min(5).max(250) }),
+]);
+export type Collar = z.infer<typeof CollarSchema>;
+
 export const ShapeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('flat'), orientation: z.enum(['upright', 'lying']) }),
   z.object({ kind: z.literal('curved'), arcDeg: z.number().min(5).max(180) }),
@@ -58,6 +84,7 @@ export const ShapeSchema = z.discriminatedUnion('kind', [
     topDiameterMm: z.number().min(20).max(500),
     bottomDiameterMm: z.number().min(20).max(500),
     reliefInside: z.boolean(),
+    spider: SpiderSchema.default(DEFAULT_SPIDER),
   }),
   /** Shield for a plug-in night light; `arcDeg` 0 is flat. The tab hangs below the panel. */
   z.object({
@@ -65,6 +92,31 @@ export const ShapeSchema = z.discriminatedUnion('kind', [
     arcDeg: z.number().min(0).max(180),
     tabWidthMm: z.number().min(0).max(200),
     tabHeightMm: z.number().min(0).max(50),
+  }),
+  /**
+   * Sphere / moon lamp standing on its bottom opening. `diameterMm` is the
+   * back surface (outside when `reliefInside`); `openingDeg` is the polar
+   * angle of the opening, measured from the bottom pole. Width and height
+   * are derived (see `spherePictureSize`).
+   */
+  z.object({
+    kind: z.literal('sphere'),
+    diameterMm: z.number().min(30).max(300),
+    openingDeg: z.number().min(10).max(90),
+    reliefInside: z.boolean(),
+    collar: CollarSchema,
+  }) /**
+   * Flat front panel plus a housing that holds it in a groove. `sides` 5 adds
+   * a lid; 4 leaves the top open. The diffuser is a thin plate in a second
+   * groove behind the panel.
+   */,
+  z.object({
+    kind: z.literal('lightBox'),
+    sides: z.union([z.literal(4), z.literal(5)]),
+    depthMm: z.number().min(25).max(200),
+    wallMm: z.number().min(1.2).max(6),
+    ledChannel: z.boolean(),
+    diffuser: z.boolean(),
   }),
 ]);
 export type Shape = z.infer<typeof ShapeSchema>;
@@ -142,6 +194,36 @@ export const DEFAULT_IMAGE_ADJUST: ImageAdjust = {
   sharpenRadiusMm: 0.5,
   smoothingMm: 0.1,
 };
+
+export const DEFAULT_LIGHT_BOX = {
+  kind: 'lightBox',
+  sides: 5,
+  depthMm: 40,
+  wallMm: 2.4,
+  ledChannel: true,
+  diffuser: true,
+} as const satisfies Shape;
+
+export const DEFAULT_SPHERE = {
+  kind: 'sphere',
+  diameterMm: 120,
+  openingDeg: 45,
+  reliefInside: true,
+  collar: { kind: 'e27' },
+} as const satisfies Shape;
+
+/** Picture size on a sphere; mirrors `ll_generators::sphere_picture_size`. */
+export function spherePictureSize(
+  diameterMm: number,
+  openingDeg: number,
+  borderWidthMm: number,
+): { widthMm: number; heightMm: number } {
+  return {
+    widthMm: Math.PI * diameterMm,
+    heightMm:
+      (diameterMm / 2) * (Math.PI - (openingDeg * Math.PI) / 180) - 2 * Math.max(borderWidthMm, 1),
+  };
+}
 
 export const DEFAULT_LITHOPHANE: LithophaneParams = {
   shape: { kind: 'flat', orientation: 'upright' },
@@ -350,8 +432,24 @@ export interface ProcessedPreview {
   data: Uint8Array;
 }
 
+/** Printable accessory built next to the lithophane (spider, housing, cover). */
+export interface PartPayload {
+  name: string;
+  mesh: MeshPayload;
+  validation: ValidationReport | null;
+}
+
+/** One object of a multi-part export, in shared bed coordinates. */
+export interface ExportPart {
+  name: string;
+  positions: Float32Array;
+  indices: Uint32Array;
+}
+
 export interface LithophaneResult {
   mesh: MeshPayload;
+  /** Accessory parts, already placed beside the lithophane on the bed. */
+  parts: PartPayload[];
   triangleCount: number;
   grid: { width: number; height: number; pitch: number };
   processed: ProcessedPreview;
@@ -405,5 +503,9 @@ export interface EngineApi {
   write3mf(positions: Float32Array, indices: Uint32Array, title: string): Promise<Uint8Array>;
   packArchive(entries: ArchiveEntry[]): Promise<Uint8Array>;
   unpackArchive(bytes: Uint8Array): Promise<ArchiveEntry[]>;
+  /** One 3MF object per part. */
+  write3mfParts(parts: ExportPart[], title: string): Promise<Uint8Array>;
+  /** ZIP with one binary STL per part plus `print-notes.md`. */
+  writeStlZip(parts: ExportPart[], notes: string): Promise<Uint8Array>;
   manifoldSpike(): Promise<ManifoldSpikeResult>;
 }

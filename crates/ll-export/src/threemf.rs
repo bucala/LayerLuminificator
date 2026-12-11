@@ -1,10 +1,17 @@
-//! Single-object 3MF (core specification) package writer.
+//! 3MF (core specification) package writer: one object per part.
 
 use crate::archive::{ZipEntry, write_zip};
 
 pub struct ThreeMfMeta<'a> {
     pub title: &'a str,
     pub application: &'a str,
+}
+
+/// One printable object; positions are in the shared build coordinates.
+pub struct ThreeMfObject<'a> {
+    pub name: &'a str,
+    pub positions: &'a [f32],
+    pub indices: &'a [u32],
 }
 
 const CONTENT_TYPES: &str = concat!(
@@ -32,7 +39,20 @@ pub const MODEL_PATH: &str = "3D/3dmodel.model";
 /// when seen from outside, which is the 3MF convention. Coordinates are
 /// rounded to 4 decimals (0.1 µm).
 pub fn write_3mf(positions: &[f32], indices: &[u32], meta: &ThreeMfMeta) -> Vec<u8> {
-    let model = model_xml(positions, indices, meta);
+    write_3mf_objects(
+        &[ThreeMfObject {
+            name: meta.title,
+            positions,
+            indices,
+        }],
+        meta,
+    )
+}
+
+/// Writes a 3MF package with one mesh object and one build item per part, so
+/// slicers list the parts separately but keep their arrangement.
+pub fn write_3mf_objects(objects: &[ThreeMfObject], meta: &ThreeMfMeta) -> Vec<u8> {
+    let model = model_xml(objects, meta);
     write_zip(&[
         ZipEntry {
             name: "[Content_Types].xml",
@@ -49,9 +69,9 @@ pub fn write_3mf(positions: &[f32], indices: &[u32], meta: &ThreeMfMeta) -> Vec<
     ])
 }
 
-fn model_xml(positions: &[f32], indices: &[u32], meta: &ThreeMfMeta) -> Vec<u8> {
-    let vertices = positions.len() / 3;
-    let triangles = indices.len() / 3;
+fn model_xml(objects: &[ThreeMfObject], meta: &ThreeMfMeta) -> Vec<u8> {
+    let vertices: usize = objects.iter().map(|o| o.positions.len() / 3).sum();
+    let triangles: usize = objects.iter().map(|o| o.indices.len() / 3).sum();
     let mut out = Vec::with_capacity(512 + vertices * 40 + triangles * 40);
     out.extend_from_slice(
         concat!(
@@ -69,30 +89,46 @@ fn model_xml(positions: &[f32], indices: &[u32], meta: &ThreeMfMeta) -> Vec<u8> 
         escape_xml(&mut out, value);
         out.extend_from_slice(b"</metadata>\n");
     }
-    out.extend_from_slice(b"<resources>\n<object id=\"1\" type=\"model\">\n<mesh>\n<vertices>\n");
+    out.extend_from_slice(b"<resources>\n");
+    for (k, o) in objects.iter().enumerate() {
+        out.extend_from_slice(b"<object id=\"");
+        write_u64(&mut out, k as u64 + 1);
+        out.extend_from_slice(b"\" name=\"");
+        escape_xml(&mut out, o.name);
+        out.extend_from_slice(b"\" type=\"model\">\n<mesh>\n<vertices>\n");
+        write_mesh(&mut out, o.positions, o.indices);
+        out.extend_from_slice(b"</triangles>\n</mesh>\n</object>\n");
+    }
+    out.extend_from_slice(b"</resources>\n<build>\n");
+    for k in 0..objects.len() {
+        out.extend_from_slice(b"<item objectid=\"");
+        write_u64(&mut out, k as u64 + 1);
+        out.extend_from_slice(b"\"/>\n");
+    }
+    out.extend_from_slice(b"</build>\n</model>\n");
+    out
+}
+
+fn write_mesh(out: &mut Vec<u8>, positions: &[f32], indices: &[u32]) {
     for v in positions.chunks_exact(3) {
         out.extend_from_slice(b"<vertex x=\"");
-        write_coord(&mut out, v[0]);
+        write_coord(out, v[0]);
         out.extend_from_slice(b"\" y=\"");
-        write_coord(&mut out, v[1]);
+        write_coord(out, v[1]);
         out.extend_from_slice(b"\" z=\"");
-        write_coord(&mut out, v[2]);
+        write_coord(out, v[2]);
         out.extend_from_slice(b"\"/>\n");
     }
     out.extend_from_slice(b"</vertices>\n<triangles>\n");
     for t in indices.chunks_exact(3) {
         out.extend_from_slice(b"<triangle v1=\"");
-        write_u64(&mut out, t[0] as u64);
+        write_u64(out, t[0] as u64);
         out.extend_from_slice(b"\" v2=\"");
-        write_u64(&mut out, t[1] as u64);
+        write_u64(out, t[1] as u64);
         out.extend_from_slice(b"\" v3=\"");
-        write_u64(&mut out, t[2] as u64);
+        write_u64(out, t[2] as u64);
         out.extend_from_slice(b"\"/>\n");
     }
-    out.extend_from_slice(
-        b"</triangles>\n</mesh>\n</object>\n</resources>\n<build>\n<item objectid=\"1\"/>\n</build>\n</model>\n",
-    );
-    out
 }
 
 fn escape_xml(out: &mut Vec<u8>, s: &str) {
@@ -273,7 +309,9 @@ mod tests {
             r#"<metadata name="Title">Test &lt;&quot;&amp;&apos;&gt; lithophane</metadata>"#
         ));
         assert!(model.contains(r#"<metadata name="Application">LayerLuminificator</metadata>"#));
-        assert!(model.contains(r#"<object id="1" type="model">"#));
+        assert!(model.contains(
+            r#"<object id="1" name="Test &lt;&quot;&amp;&apos;&gt; lithophane" type="model">"#
+        ));
         assert!(model.contains(r#"<build>"#) && model.contains(r#"<item objectid="1"/>"#));
         assert!(model.contains(r#"<vertex x="10" y="0" z="0"/>"#));
         assert!(model.contains(r#"<triangle v1="0" v2="2" v3="1"/>"#));
@@ -295,6 +333,38 @@ mod tests {
     }
 
     #[test]
+    fn several_objects_get_their_own_ids_and_build_items() {
+        let (pos, idx) = grid(5);
+        let moved: Vec<f32> = pos.iter().map(|v| v + 50.0).collect();
+        let bytes = write_3mf_objects(
+            &[
+                ThreeMfObject {
+                    name: "panel",
+                    positions: &pos,
+                    indices: &idx,
+                },
+                ThreeMfObject {
+                    name: "housing",
+                    positions: &moved,
+                    indices: &idx,
+                },
+            ],
+            &META,
+        );
+        let model = &unzip(&bytes)[2].1;
+        assert!(model.contains(r#"<object id="1" name="panel" type="model">"#));
+        assert!(model.contains(r#"<object id="2" name="housing" type="model">"#));
+        assert!(
+            model.contains(r#"<item objectid="1"/>"#) && model.contains(r#"<item objectid="2"/>"#)
+        );
+        // Each object indexes its own vertex list from zero.
+        let (p, i) = parse_model(model);
+        assert_eq!(p.len(), 2 * pos.len());
+        assert_eq!(i.len(), 2 * idx.len());
+        assert_eq!(&i[idx.len()..], &idx[..]);
+    }
+
+    #[test]
     fn empty_mesh_is_still_a_package() {
         let entries = unzip(&write_3mf(&[], &[], &META));
         assert_eq!(entries.len(), 3);
@@ -309,7 +379,15 @@ mod tests {
         let t0 = std::time::Instant::now();
         let bytes = write_3mf(&pos, &idx, &META);
         let dt = t0.elapsed();
-        let raw = model_xml(&pos, &idx, &META).len();
+        let raw = model_xml(
+            &[ThreeMfObject {
+                name: "perf",
+                positions: &pos,
+                indices: &idx,
+            }],
+            &META,
+        )
+        .len();
         println!(
             "3MF: {} vertices, {} triangles, {:.1} ms, {} bytes ({} bytes uncompressed model)",
             pos.len() / 3,

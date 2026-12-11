@@ -15,7 +15,12 @@ export function OutlinePanel() {
   const params = useAppStore((s) => s.params);
   const hasAlpha = useAppStore((s) => Boolean(s.image?.prepared.preview.alpha));
   const update = useAppStore((s) => s.update);
-  if (params.shape.kind === 'lampshade') return null;
+  if (
+    params.shape.kind === 'lampshade' ||
+    params.shape.kind === 'lightBox' ||
+    params.shape.kind === 'sphere'
+  )
+    return null;
 
   const outline = params.outline;
   const setKind = (kind: OutlineKind) =>

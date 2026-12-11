@@ -64,6 +64,11 @@ export function ExportPanel() {
   const tier = final ?? preview;
   const v = final?.result.validation;
   const hints = tier ? slicerHints(tier.params, v?.signedVolume ?? null, printer) : [];
+  const parts = tier?.result.parts ?? [];
+  const exportLabel =
+    parts.length > 0 && exportFormat === 'stl'
+      ? 'Export STL ZIP'
+      : `Export ${exportFormat.toUpperCase()}`;
 
   return (
     <Section title="Export">
@@ -101,6 +106,15 @@ export function ExportPanel() {
               value={v ? (v.isWatertight ? `watertight · genus ${v.genus ?? '–'}` : 'FAILED') : '–'}
             />
             {v && <Row label="Volume" value={`${(v.signedVolume / 1000).toFixed(1)} cm³`} />}
+            {parts.map((part) => (
+              <Row
+                key={part.name}
+                label={part.name[0]?.toUpperCase() + part.name.slice(1)}
+                value={`${(part.mesh.indices.length / 3).toLocaleString()} tris · ${
+                  part.validation ? (part.validation.isWatertight ? 'watertight' : 'FAILED') : '–'
+                }`}
+              />
+            ))}
             <Row
               label="Size"
               value={(() => {
@@ -136,7 +150,7 @@ export function ExportPanel() {
           disabled={exporting || finalBusy}
           className="flex-1"
         >
-          {exporting ? 'Exporting…' : `Export ${exportFormat.toUpperCase()}`}
+          {exporting ? 'Exporting…' : exportLabel}
         </Button>
       </div>
       <Notice error={error} notice={notice} />

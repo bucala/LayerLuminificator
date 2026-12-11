@@ -2,6 +2,7 @@ import * as Comlink from 'comlink';
 import type {
   ArchiveEntry,
   BuildOptions,
+  ExportPart,
   EngineApi,
   EngineDiagnostics,
   LithophaneParams,
@@ -40,6 +41,8 @@ export interface EngineClient {
   /** ZIP archive of the given files (deflate). */
   packArchive(entries: ArchiveEntry[]): Promise<Uint8Array>;
   unpackArchive(bytes: Uint8Array): Promise<ArchiveEntry[]>;
+  write3mfParts(parts: ExportPart[], title: string, signal?: AbortSignal): Promise<Uint8Array>;
+  writeStlZip(parts: ExportPart[], notes: string, signal?: AbortSignal): Promise<Uint8Array>;
   manifoldSpike(): Promise<ManifoldSpikeResult>;
   dispose(): void;
 }
@@ -82,6 +85,9 @@ export function createEngineClient(
       pool.run((api) => api.write3mf(positions, indices, title), signal),
     packArchive: (entries) => pool.run((api) => api.packArchive(entries)),
     unpackArchive: (bytes) => pool.run((api) => api.unpackArchive(bytes)),
+    write3mfParts: (parts, title, signal) =>
+      pool.run((api) => api.write3mfParts(parts, title), signal),
+    writeStlZip: (parts, notes, signal) => pool.run((api) => api.writeStlZip(parts, notes), signal),
     manifoldSpike: () => pool.run((api) => api.manifoldSpike()),
     dispose: () => pool.terminate(),
   };

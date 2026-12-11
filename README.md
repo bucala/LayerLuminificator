@@ -6,8 +6,9 @@ Offline, cross-platform app for turning 2D images into watertight, 3D-printable 
 - Phase 0 spike results: [docs/phase0-spikes.md](docs/phase0-spikes.md)
 - Phase 1 implementation notes: [docs/phase1-notes.md](docs/phase1-notes.md)
 - Phase 2 implementation notes: [docs/phase2-notes.md](docs/phase2-notes.md)
+- Phase 3 implementation notes: [docs/phase3-notes.md](docs/phase3-notes.md)
 
-**Status:** Phase 2 (shapes I and workflow). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, tone curve, sharpening, smoothing), and generates watertight flat, curved, lampshade and night-light lithophanes. Outlines can be rectangular, oval, heart-shaped, or traced from the picture (brightness threshold or transparency). Frame, hanging holes and stand base are available on rectangular sheets. Printer/filament profiles (TD, nozzle, layer height), `.llproj` project files, live coarse preview with automatic full-resolution refine, backlit/thickness/wireframe previews, and 3MF or STL export with slicer hints.
+**Status:** Phase 3 (shapes II). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, tone curve, sharpening, smoothing), and generates watertight flat, curved, lampshade, night-light, sphere/moon-lamp and light-box lithophanes. Spheres take E14/E27/puck/custom collars; light boxes come with a housing (LED channel, posts), lid (5-sided) and diffuser; lampshades can get a lamp spider. Outlines can be rectangular, oval, heart-shaped, or traced from the picture. Printer/filament profiles, `.llproj` project files, live coarse preview with automatic full-resolution refine, backlit/thickness/wireframe previews, and 3MF (one object per part) or STL (ZIP for multi-part) export with slicer hints.
 
 ## Repository layout
 

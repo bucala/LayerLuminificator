@@ -137,6 +137,33 @@ describe('createEngineCore', () => {
     ).toThrow();
   });
 
+  it('writes multi-part 3MF and STL ZIP exports', () => {
+    const engine = createEngineCore(ll);
+    const tri = {
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint32Array([0, 1, 2]),
+    };
+    const parts = [
+      { name: 'front panel', ...tri },
+      { name: 'housing', ...tri },
+      { name: 'housing', ...tri },
+    ];
+    const model = engine
+      .unpackArchive(engine.write3mfParts(parts, 'box'))
+      .find((e) => e.name.endsWith('.model'));
+    const xml = new TextDecoder().decode(model?.data);
+    expect(xml.match(/<object /g)?.length).toBe(3);
+    expect(xml.match(/<item /g)?.length).toBe(3);
+    expect(xml).toContain('name="front panel"');
+    const zip = engine.unpackArchive(engine.writeStlZip(parts, '# notes'));
+    expect(zip.map((e) => e.name)).toEqual([
+      'front-panel.stl',
+      'housing.stl',
+      'housing-2.stl',
+      'print-notes.md',
+    ]);
+    expect(zip[0]?.data.length).toBe(84 + 50);
+  });
   it('detects a broken mesh', () => {
     const engine = createEngineCore(ll);
     const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);

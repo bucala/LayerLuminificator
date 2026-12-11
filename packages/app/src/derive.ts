@@ -1,4 +1,9 @@
-import type { CropRect, ImageAdjust, LithophaneParams } from '@ll/schemas';
+import {
+  spherePictureSize,
+  type CropRect,
+  type ImageAdjust,
+  type LithophaneParams,
+} from '@ll/schemas';
 
 export interface Size {
   width: number;
@@ -93,6 +98,19 @@ export function normalizeParams(
 ): LithophaneParams {
   const circumference = lampshadeCircumference(p);
   if (circumference !== null && circumference !== p.widthMm) p = { ...p, widthMm: circumference };
+  if (p.shape.kind === 'sphere') {
+    const s = spherePictureSize(p.shape.diameterMm, p.shape.openingDeg, p.border.widthMm);
+    const widthMm = round1(s.widthMm);
+    const heightMm = clamp(round1(s.heightMm), 5, 500);
+    if (widthMm !== p.widthMm || heightMm !== p.heightMm) p = { ...p, widthMm, heightMm };
+    if (!img) return p;
+    const crop = fitCropToAspect(
+      p.image.crop,
+      widthMm / heightMm,
+      canvasSize(img, p.image.rotateQuarter),
+    );
+    return sameCrop(crop, p.image.crop) ? p : { ...p, image: { ...p.image, crop } };
+  }
   if (!img) return p;
   const area = pictureArea(p);
   if (area.width <= 0) return p;

@@ -5,7 +5,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ll from '@ll/engine-wasm';
 import { createEngineCore, type EngineCore } from '@ll/engine-worker';
-import { DEFAULT_LITHOPHANE, type LithophaneParams, type LithophaneResult } from '@ll/schemas';
+import {
+  DEFAULT_LITHOPHANE,
+  DEFAULT_SPIDER,
+  type LithophaneParams,
+  type LithophaneResult,
+} from '@ll/schemas';
 
 const require = createRequire(import.meta.url);
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -159,7 +164,13 @@ function bench(): number {
         widthMm: 251.3,
         heightMm: 100,
         pitch: 0.15,
-        shape: { kind: 'lampshade', topDiameterMm: 80, bottomDiameterMm: 80, reliefInside: true },
+        shape: {
+          kind: 'lampshade',
+          topDiameterMm: 80,
+          bottomDiameterMm: 80,
+          reliefInside: true,
+          spider: DEFAULT_SPIDER,
+        },
       },
     ],
   ];

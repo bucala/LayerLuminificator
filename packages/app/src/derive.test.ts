@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LITHOPHANE } from '@ll/schemas';
+import { DEFAULT_LITHOPHANE, DEFAULT_SPHERE, DEFAULT_SPIDER } from '@ll/schemas';
 import { cropAspect, fitCropToAspect, normalizeParams, previewParams } from './derive';
 
 const img = { width: 3000, height: 2000 };
@@ -49,6 +49,7 @@ describe('lampshade', () => {
       topDiameterMm: 80,
       bottomDiameterMm: 100,
       reliefInside: true,
+      spider: DEFAULT_SPIDER,
     },
     border: { widthMm: 4, thicknessMm: null },
   };
@@ -66,6 +67,21 @@ describe('lampshade', () => {
   });
 });
 
+describe('sphere', () => {
+  const sphere = {
+    ...DEFAULT_LITHOPHANE,
+    shape: DEFAULT_SPHERE,
+    border: { widthMm: 3, thicknessMm: null },
+  };
+
+  it('derives the picture size from diameter and opening and crops to it', () => {
+    const n = normalizeParams(sphere, img, true);
+    // π·120 around; 60·(π − π/4) of arc minus the 3 mm cap and rim bands.
+    expect(n.widthMm).toBe(377);
+    expect(n.heightMm).toBe(135.4);
+    expect(cropAspect(img, n.image)).toBeCloseTo(377 / 135.4, 4);
+  });
+});
 describe('helpers', () => {
   it('fitCropToAspect stays inside the picture', () => {
     const c = fitCropToAspect({ x: 0.8, y: 0.8, w: 0.2, h: 0.2 }, 0.5, { width: 100, height: 100 });

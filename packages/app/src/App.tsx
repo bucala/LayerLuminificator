@@ -80,6 +80,7 @@ function ViewportArea() {
   const set = useAppStore((s) => s.set);
 
   const tier = final ?? preview;
+  const parts = useMemo(() => tier?.result.parts.map((p) => p.mesh), [tier]);
   const onStats = useCallback(
     (viewportStats: Parameters<typeof set>[0]['viewportStats']) => set({ viewportStats }),
     [set],
@@ -89,6 +90,7 @@ function ViewportArea() {
     <div className="relative h-full w-full">
       <Viewport
         mesh={tier?.result.mesh ?? null}
+        parts={parts}
         mode={mode}
         backlight={{
           alpha: Math.log(100) / params.mapping.tdMm,

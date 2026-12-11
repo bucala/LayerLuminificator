@@ -1,5 +1,6 @@
 import {
   type ArchiveEntry,
+  type ExportPart,
   LithophaneParamsSchema,
   ValidationReportSchema,
   type BuildOptions,
@@ -24,6 +25,7 @@ export type WasmBindings = Pick<
   | 'validateMesh'
   | 'ArchiveWriter'
   | 'readArchive'
+  | 'ThreeMfBuilder'
 >;
 
 export interface EngineCore {
@@ -48,6 +50,24 @@ export interface EngineCore {
   validate(positions: Float32Array, indices: Uint32Array): ValidationReport;
   packArchive(entries: ArchiveEntry[]): Uint8Array;
   unpackArchive(bytes: Uint8Array): ArchiveEntry[];
+  write3mfParts(parts: ExportPart[], title: string): Uint8Array;
+  writeStlZip(parts: ExportPart[], notes: string): Uint8Array;
+}
+
+/**
+ * Parameters as the Rust generator sees them. A light box's picture is an
+ * upright flat panel without stand or holes (the housing holds it); the
+ * accessories are built separately.
+ */
+export function engineParams(p: LithophaneParams): LithophaneParams {
+  if (p.shape.kind !== 'lightBox') return p;
+  return {
+    ...p,
+    shape: { kind: 'flat', orientation: 'upright' },
+    outline: { kind: 'rect' },
+    holes: { ...p.holes, count: 0 },
+    base: { ...p.base, heightMm: 0 },
+  };
 }
 
 /** Alpha as `a · 65535`, or `undefined` when every pixel is opaque. */
@@ -103,6 +123,16 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
     sourceHeight,
   });
 
+  const packArchive = (entries: ArchiveEntry[]): Uint8Array => {
+    const writer = new ll.ArchiveWriter();
+    try {
+      for (const e of entries) writer.add(e.name, e.data);
+      return writer.finish();
+    } finally {
+      writer.free();
+    }
+  };
+
   return {
     version: () => ll.engineVersion(),
     validate,
@@ -123,9 +153,15 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
     },
     buildLithophane(image, params, options = {}) {
       const p = LithophaneParamsSchema.parse(params);
-      const build = ll.buildLithophane(image.data, image.width, image.height, p, image.alpha);
+      const build = ll.buildLithophane(
+        image.data,
+        image.width,
+        image.height,
+        engineParams(p),
+        image.alpha,
+      );
       const t0 = performance.now();
-      let result: Omit<LithophaneResult, 'validation' | 'timings'>;
+      let result: Omit<LithophaneResult, 'validation' | 'timings' | 'parts'>;
       let imageMs: number;
       let meshMs: number;
       try {
@@ -155,20 +191,34 @@ export function createEngineCore(ll: WasmBindings): EngineCore {
       const t2 = performance.now();
       return {
         ...result,
+        parts: [],
         validation,
         timings: { imageMs, meshMs, copyMs: t1 - t0, validateMs: t2 - t1 },
       };
     },
     writeStl: (positions, indices, header) => ll.writeStl(positions, indices, header),
     write3mf: (positions, indices, title) => ll.write3mf(positions, indices, title),
-    packArchive(entries) {
-      const writer = new ll.ArchiveWriter();
+    packArchive,
+    write3mfParts(parts, title) {
+      const builder = new ll.ThreeMfBuilder();
       try {
-        for (const e of entries) writer.add(e.name, e.data);
-        return writer.finish();
+        for (const p of parts) builder.add(p.name, p.positions, p.indices);
+        return builder.finish(title);
       } finally {
-        writer.free();
+        builder.free();
       }
+    },
+    writeStlZip(parts, notes) {
+      const used = new Set<string>();
+      const entries: ArchiveEntry[] = parts.map((p, i) => {
+        const base = p.name.replace(/[^\w.-]+/g, '-') || `part-${i + 1}`;
+        let name = `${base}.stl`;
+        for (let n = 2; used.has(name); n++) name = `${base}-${n}.stl`;
+        used.add(name);
+        return { name, data: ll.writeStl(p.positions, p.indices, `LayerLuminificator ${p.name}`) };
+      });
+      entries.push({ name: 'print-notes.md', data: new TextEncoder().encode(notes) });
+      return packArchive(entries);
     },
     unpackArchive(bytes) {
       const reader = ll.readArchive(bytes);
