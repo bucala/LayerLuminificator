@@ -85,7 +85,9 @@ pub(super) fn prepare(
     let sigma_scale = 1.0 / (grid.pixel_x * grid.pixel_y).sqrt();
     for channel in 0..3 {
         let linear = rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| {
                 let alpha = p[3] as f32 / 255.0;
                 ((1.0 - alpha * (1.0 - srgb[p[channel] as usize])) * 65535.0).round() as u16

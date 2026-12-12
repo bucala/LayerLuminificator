@@ -123,7 +123,7 @@ fn write_metadata(out: &mut Vec<u8>, name: &str, value: &str) {
 }
 
 fn write_vertices(out: &mut Vec<u8>, positions: &[f32]) {
-    for v in positions.chunks_exact(3) {
+    for v in positions.as_chunks::<3>().0 {
         out.extend_from_slice(b"<vertex x=\"");
         write_coord(out, v[0]);
         out.extend_from_slice(b"\" y=\"");
@@ -135,7 +135,7 @@ fn write_vertices(out: &mut Vec<u8>, positions: &[f32]) {
 }
 
 fn write_triangles(out: &mut Vec<u8>, indices: &[u32], offset: u64, material: Option<u64>) {
-    for t in indices.chunks_exact(3) {
+    for t in indices.as_chunks::<3>().0 {
         out.extend_from_slice(b"<triangle v1=\"");
         write_u64(out, t[0] as u64 + offset);
         out.extend_from_slice(b"\" v2=\"");

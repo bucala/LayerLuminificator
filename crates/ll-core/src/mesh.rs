@@ -49,7 +49,7 @@ impl Mesh {
     }
 
     pub fn triangles(&self) -> impl Iterator<Item = [u32; 3]> + '_ {
-        self.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]])
+        self.indices.as_chunks::<3>().0.iter().copied()
     }
 
     /// Axis-aligned bounds, or `None` for an empty mesh.
@@ -90,7 +90,7 @@ impl Mesh {
             return;
         };
         let shift = [-(min.x + max.x) * 0.5, -(min.y + max.y) * 0.5, -min.z];
-        for p in self.positions.chunks_exact_mut(3) {
+        for p in self.positions.as_chunks_mut::<3>().0 {
             for a in 0..3 {
                 p[a] = (p[a] as f64 + shift[a]) as f32;
             }

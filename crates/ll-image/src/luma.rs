@@ -91,7 +91,9 @@ pub fn luminance_from_rgba(rgba: &[u8], width: usize, height: usize) -> Option<L
     }
     let lut: Vec<f32> = (0..256).map(|i| srgb_to_linear(i as f32 / 255.0)).collect();
     let data = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| {
             let y = 0.2126 * lut[p[0] as usize]
                 + 0.7152 * lut[p[1] as usize]

@@ -305,7 +305,7 @@ fn bambu_bed_offset(objects: &[ColoredThreeMfObject]) -> [f32; 2] {
     let mut high = [f32::NEG_INFINITY; 2];
     for vertex in objects
         .iter()
-        .flat_map(|o| o.mesh.positions.chunks_exact(3))
+        .flat_map(|o| o.mesh.positions.as_chunks::<3>().0.iter())
     {
         for axis in 0..2 {
             low[axis] = low[axis].min(vertex[axis]);

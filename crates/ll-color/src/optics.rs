@@ -28,7 +28,7 @@ pub fn transmission(p: &ChromaParams, layers: &[u8]) -> Result<Vec<f32>, ChromaE
     let a = p.filaments.as_array().map(absorption);
     let white = absorption(&p.white).map(|v| v * f64::from(p.white_layers()));
     let mut result = Vec::with_capacity(layers.len() / 4 * 3);
-    for t in layers.chunks_exact(4) {
+    for t in layers.as_chunks::<4>().0 {
         result.extend((0..3).map(|c| {
             let loss = white[c] + (0..4).map(|i| a[i][c] * f64::from(t[i])).sum::<f64>();
             (-loss * p.layer_height_mm).exp() as f32

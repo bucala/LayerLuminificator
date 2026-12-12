@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn inverted_mesh_has_negative_volume() {
         let mut m = unit_cube();
-        for t in m.indices.chunks_exact_mut(3) {
+        for t in m.indices.as_chunks_mut::<3>().0 {
             t.swap(1, 2);
         }
         let r = validate(&m);

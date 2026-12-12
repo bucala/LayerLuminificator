@@ -27,7 +27,7 @@ pub fn write_binary_stl(positions: &[f32], indices: &[u32], header: &str) -> Vec
         let k = i as usize * 3;
         [positions[k], positions[k + 1], positions[k + 2]]
     };
-    for t in indices.chunks_exact(3) {
+    for t in indices.as_chunks::<3>().0 {
         let (a, b, c) = (vertex(t[0]), vertex(t[1]), vertex(t[2]));
         let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
