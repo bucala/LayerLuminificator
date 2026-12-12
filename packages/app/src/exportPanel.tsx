@@ -185,6 +185,8 @@ export function ViewModePanel() {
   const set = useAppStore((s) => s.set);
   return (
     <Segmented
+      label="Preview display"
+      hideLabel
       options={[
         { value: 'backlight', label: 'Backlit', title: 'Simulated LED behind the print' },
         { value: 'shaded', label: 'Shaded' },

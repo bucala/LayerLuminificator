@@ -11,7 +11,7 @@
   --color-line: #2a2f36;
   --color-ink-1: #e6e8eb;
   --color-ink-2: #a9afb8;
-  --color-ink-3: #6f7782;
+  --color-ink-3: #929aa6;
   --color-accent: #7fb3ae;
   --color-ok: #8cc29a;
   --color-danger: #e08a7e;
@@ -36,4 +36,9 @@ body {
   background: var(--color-surface-0);
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }

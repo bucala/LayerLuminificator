@@ -48,7 +48,13 @@ export function OutlinePanel() {
 
   return (
     <Section title="Outline">
-      <Segmented options={options} value={outline.kind} onChange={setKind} />
+      <Segmented
+        label="Outline"
+        hideLabel
+        options={options}
+        value={outline.kind}
+        onChange={setKind}
+      />
       {outline.kind === 'luminance' && (
         <>
           <Slider

@@ -17,6 +17,8 @@ export function ModePanel() {
   return (
     <Section title="Studio">
       <Segmented
+        label="Studio"
+        hideLabel
         options={[
           { value: 'mono', label: 'Lithophane', title: 'Single-colour relief' },
           { value: 'chroma', label: 'Chromaphane', title: 'Full-colour CMYKW print' },

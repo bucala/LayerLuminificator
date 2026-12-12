@@ -79,6 +79,8 @@ export function ShapePanel() {
   return (
     <Section title="Shape">
       <Segmented
+        label="Shape"
+        hideLabel
         options={[
           { value: 'flat', label: 'Flat' },
           { value: 'curved', label: 'Curved' },

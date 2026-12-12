@@ -3,6 +3,7 @@
 Offline, cross-platform app for turning 2D images into watertight, 3D-printable lithophanes and chromaphanes (CMYK filament paintings). Targets Windows, Linux, Android and Web/PWA from one codebase.
 
 - Architecture and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Getting started and printing: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)
 - Phase 0 spike results: [docs/phase0-spikes.md](docs/phase0-spikes.md)
 - Phase 1 implementation notes: [docs/phase1-notes.md](docs/phase1-notes.md)
 - Phase 2 implementation notes: [docs/phase2-notes.md](docs/phase2-notes.md)
@@ -21,7 +22,7 @@ send the file until you select a recipient in Android. Android runs one
 mesh worker by default, or up to two when the browser reports at least
 8 GB of device memory.
 
-**Status:** Phase 4 (Chromaphane studio). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, tone curve, sharpening, smoothing), and generates watertight flat, curved, lampshade, night-light, sphere/moon-lamp and light-box lithophanes. Spheres take E14/E27/puck/custom collars; light boxes come with a housing (LED channel, posts), lid (5-sided) and diffuser; lampshades can get a lamp spider. Outlines can be rectangular, oval, heart-shaped, or traced from the picture. Printer/filament profiles, `.llproj` project files, live coarse preview with automatic full-resolution refine, backlit/thickness/wireframe previews, and 3MF or STL (ZIP for multi-part) export with slicer hints.
+**Status:** Core features are available. See [release verification](docs/RELEASE-CHECKLIST.md) for tested platforms and open gates, and the [roadmap](docs/ARCHITECTURE.md#4-phased-development-roadmap) for remaining features.
 
 ## Repository layout
 

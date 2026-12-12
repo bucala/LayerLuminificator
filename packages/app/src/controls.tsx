@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -77,27 +77,65 @@ export function Toggle({
 
 export function Segmented<T extends string | number>({
   label,
+  hideLabel,
   options,
   value,
   onChange,
 }: {
-  label?: string;
+  label: string;
+  hideLabel?: boolean;
   options: Array<{ value: T; label: string; title?: string }>;
   value: T;
   onChange: (v: T) => void;
 }) {
+  const labelId = useId();
+  const selected = options.findIndex((option) => option.value === value);
   return (
     <div>
-      {label && <div className="mb-1 text-xs text-ink-2">{label}</div>}
-      <div className="flex rounded-md border border-line p-0.5" role="radiogroup">
-        {options.map((o) => (
+      <div id={labelId} className={hideLabel ? 'sr-only' : 'mb-1 text-xs text-ink-2'}>
+        {label}
+      </div>
+      <div
+        className="flex rounded-md border border-line p-0.5"
+        role="radiogroup"
+        aria-labelledby={labelId}
+      >
+        {options.map((o, index) => (
           <button
             key={String(o.value)}
             type="button"
             role="radio"
             aria-checked={value === o.value}
+            tabIndex={index === Math.max(0, selected) ? 0 : -1}
             title={o.title}
             onClick={() => onChange(o.value)}
+            onKeyDown={(event) => {
+              const last = options.length - 1;
+              let next: number;
+              switch (event.key) {
+                case 'ArrowLeft':
+                case 'ArrowUp':
+                  next = index > 0 ? index - 1 : last;
+                  break;
+                case 'ArrowRight':
+                case 'ArrowDown':
+                  next = index < last ? index + 1 : 0;
+                  break;
+                case 'Home':
+                  next = 0;
+                  break;
+                case 'End':
+                  next = last;
+                  break;
+                default:
+                  return;
+              }
+              const option = options[next];
+              if (!option) return;
+              event.preventDefault();
+              event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
+              onChange(option.value);
+            }}
             className={`flex-1 rounded px-2 py-1 text-xs transition-colors ${
               value === o.value ? 'bg-surface-2 text-ink-1' : 'text-ink-3 hover:text-ink-2'
             }`}
@@ -145,13 +183,20 @@ export function Button({
 export function Notice({ error, notice }: { error: string | null; notice: string | null }) {
   if (error) {
     return (
-      <p className="rounded border border-danger/40 bg-danger/10 p-2 text-xs text-danger">
+      <p
+        role="alert"
+        className="rounded border border-danger/40 bg-danger/10 p-2 text-xs text-danger"
+      >
         {error}
       </p>
     );
   }
   if (notice) {
-    return <p className="rounded border border-ok/40 bg-ok/10 p-2 text-xs text-ok">{notice}</p>;
+    return (
+      <p role="status" className="rounded border border-ok/40 bg-ok/10 p-2 text-xs text-ok">
+        {notice}
+      </p>
+    );
   }
   return null;
 }

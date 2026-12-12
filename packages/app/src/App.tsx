@@ -13,6 +13,7 @@ import { OutlinePanel } from './outlinePanel';
 import { ProfilePanel, ProjectPanel } from './profilePanel';
 import { ShapePanel } from './shapePanel';
 import { currentChromaFinal, useAppStore } from './store';
+import { viewportTier } from './viewportTier';
 
 export interface AppProps {
   platform: PlatformAdapter;
@@ -62,9 +63,9 @@ export function App({ platform, engine, headerAction }: AppProps) {
     <ServicesContext.Provider value={services}>
       <div className="flex h-full flex-col bg-surface-0 text-ink-1">
         <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
-          <span className="min-w-0 grow truncate text-sm font-semibold tracking-tight">
+          <h1 className="min-w-0 grow truncate text-sm font-semibold tracking-tight">
             LayerLuminificator
-          </span>
+          </h1>
           {headerAction}
           <div className="w-72 max-w-[55vw] shrink-0">
             <ViewModePanel />
@@ -74,7 +75,7 @@ export function App({ platform, engine, headerAction }: AppProps) {
           <aside
             id="edit-controls"
             aria-label="Picture and model settings"
-            className={`${sheet === 'edit' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line lg:order-1 lg:block lg:max-h-none lg:w-80 lg:border-r`}
+            className={`${sheet === 'edit' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line bg-surface-0 lg:order-1 lg:block lg:max-h-none lg:w-80 lg:border-r`}
           >
             <ImagePanel />
             <ModeSwitch />
@@ -107,7 +108,7 @@ export function App({ platform, engine, headerAction }: AppProps) {
           <aside
             id="output-controls"
             aria-label="Project and print settings"
-            className={`${sheet === 'output' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line lg:block lg:max-h-none lg:w-80 lg:border-l`}
+            className={`${sheet === 'output' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line bg-surface-0 lg:block lg:max-h-none lg:w-80 lg:border-l`}
           >
             <ProjectPanel />
             <ProfilePanel />
@@ -158,9 +159,11 @@ function ViewportArea() {
   const set = useAppStore((s) => s.set);
 
   const studio = useAppStore((s) => s.mode);
-  const chromaTier = useAppStore((s) => currentChromaFinal(s) ?? s.chromaPreview);
+  const chromaFinal = useAppStore(currentChromaFinal);
+  const chromaPreview = useAppStore((s) => s.chromaPreview);
   const chroma = useAppStore((s) => s.chroma);
-  const tier = final ?? preview;
+  const { tier, limited } = viewportTier(preview, final);
+  const { tier: chromaTier, limited: chromaLimited } = viewportTier(chromaPreview, chromaFinal);
   const parts = useMemo(() => tier?.result.parts.map((p) => p.mesh), [tier]);
   const onStats = useCallback(
     (viewportStats: Parameters<typeof set>[0]['viewportStats']) => set({ viewportStats }),
@@ -183,11 +186,12 @@ function ViewportArea() {
           className="absolute inset-0"
         />
         <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-xs">
+          <ViewportLimit limited={chromaLimited} hasPreview={chromaTier !== null} />
           {finalBusy && (
-            <div className="rounded bg-surface-2/90 px-2 py-1 text-ink-2">Building full mesh…</div>
+            <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">Building full mesh…</div>
           )}
           {!finalBusy && previewBusy && (
-            <div className="rounded bg-surface-2/90 px-2 py-1 text-ink-3">Preview…</div>
+            <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">Preview…</div>
           )}
         </div>
       </div>
@@ -211,18 +215,31 @@ function ViewportArea() {
         className="absolute inset-0"
       />
       <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-xs">
+        <ViewportLimit limited={limited} hasPreview={tier !== null} />
         {finalBusy && (
-          <div className="rounded bg-surface-2/90 px-2 py-1 text-ink-2">Building full mesh…</div>
+          <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">Building full mesh…</div>
         )}
         {!finalBusy && previewBusy && (
-          <div className="rounded bg-surface-2/90 px-2 py-1 text-ink-3">Preview…</div>
+          <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">Preview…</div>
         )}
-        {!final && !finalBusy && preview && (
-          <div className="rounded bg-surface-2/90 px-2 py-1 text-ink-3">
+        {!limited && !final && !finalBusy && preview && (
+          <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">
             Coarse preview ({preview.result.triangleCount.toLocaleString()} tris)
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function ViewportLimit({ limited, hasPreview }: { limited: boolean; hasPreview: boolean }) {
+  return (
+    <div role="status" className="empty:absolute">
+      {limited && (
+        <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">
+          {hasPreview ? 'Coarse preview · full detail for export' : 'Mesh too large to display'}
+        </div>
+      )}
     </div>
   );
 }
