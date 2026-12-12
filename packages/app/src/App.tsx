@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { EngineClient } from '@ll/engine-client';
 import type { PlatformAdapter } from '@ll/platform';
 import { ChromaView, Viewport } from '@ll/viewport';
@@ -22,6 +22,7 @@ export interface AppProps {
 
 export function App({ platform, engine, headerAction }: AppProps) {
   const pipeline = useMemo(() => new BuildPipeline(engine), [engine]);
+  const [sheet, setSheet] = useState<'edit' | 'output' | null>(null);
 
   useEffect(() => {
     const startup = new AbortController();
@@ -69,15 +70,45 @@ export function App({ platform, engine, headerAction }: AppProps) {
             <ViewModePanel />
           </div>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <aside className="order-2 w-full shrink-0 overflow-y-auto border-line md:order-1 md:w-80 md:border-r">
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <aside
+            id="edit-controls"
+            aria-label="Picture and model settings"
+            className={`${sheet === 'edit' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line lg:order-1 lg:block lg:max-h-none lg:w-80 lg:border-r`}
+          >
             <ImagePanel />
             <ModeSwitch />
           </aside>
-          <main className="order-1 min-h-[50vh] flex-1 md:order-2">
+          <main className="order-1 min-h-0 min-w-0 flex-1 lg:order-2">
             <ViewportArea />
           </main>
-          <aside className="order-3 w-full shrink-0 overflow-y-auto border-line md:w-80 md:border-l">
+          <nav
+            aria-label="Preview controls"
+            className="order-2 flex shrink-0 gap-2 border-t border-line bg-surface-1 px-3 py-1 lg:hidden"
+          >
+            {(
+              [
+                ['edit', 'Edit'],
+                ['output', 'Print & export'],
+              ] as const
+            ).map(([panel, label]) => (
+              <button
+                key={panel}
+                type="button"
+                aria-expanded={sheet === panel}
+                aria-controls={`${panel}-controls`}
+                onClick={() => setSheet((current) => (current === panel ? null : panel))}
+                className={`min-h-11 flex-1 rounded-md px-2 text-sm ${sheet === panel ? 'bg-surface-2 text-ink-1' : 'text-ink-2'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <aside
+            id="output-controls"
+            aria-label="Project and print settings"
+            className={`${sheet === 'output' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line lg:block lg:max-h-none lg:w-80 lg:border-l`}
+          >
             <ProjectPanel />
             <ProfilePanel />
             <LightPanel />

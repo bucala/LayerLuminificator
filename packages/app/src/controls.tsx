@@ -41,7 +41,7 @@ export function Slider({
       </span>
       <input
         type="range"
-        className="w-full accent-accent"
+        className="w-full accent-accent pointer-coarse:min-h-11"
         min={min}
         max={max}
         step={step}
