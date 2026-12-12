@@ -7,4 +7,7 @@ mod stl;
 mod threemf;
 
 pub use stl::{STL_HEADER_LEN, binary_stl_size, write_binary_stl};
-pub use threemf::{ThreeMfMeta, ThreeMfObject, write_3mf, write_3mf_objects};
+pub use threemf::{
+    ColoredThreeMfObject, SlicerVendor, ThreeMfError, ThreeMfMeta, ThreeMfObject, write_3mf,
+    write_3mf_objects, write_colored_3mf,
+};

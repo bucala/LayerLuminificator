@@ -15,7 +15,8 @@ import {
 } from '@ll/schemas';
 import type { RenderMode, ViewportStats } from '@ll/viewport';
 import { normalizeChromaParams } from './chromaDerive';
-import { type Bounds, normalizeParams } from './derive';import {
+import { type Bounds, normalizeParams } from './derive';
+import {
   applyProfile,
   findProfile,
   loadActiveProfileId,
@@ -172,4 +173,8 @@ export function buildKey(s: Pick<AppState, 'image' | 'params'>): string {
 
 export function buildChromaKey(s: Pick<AppState, 'image' | 'chroma'>): string {
   return `${s.image?.id ?? 0}:${JSON.stringify(s.chroma)}`;
+}
+
+export function currentChromaFinal(s: AppState): ChromaTier | null {
+  return s.chromaFinal?.key === buildChromaKey(s) ? s.chromaFinal : null;
 }

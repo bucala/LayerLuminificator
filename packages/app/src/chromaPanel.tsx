@@ -237,9 +237,7 @@ export function ChromaPanel() {
                 step={0.1}
                 unit="mm"
                 format={(v) => v.toFixed(1)}
-                onChange={(v) =>
-                  update((p) => ({ ...p, maxMm: { ...p.maxMm, [c]: v } }))
-                }
+                onChange={(v) => update((p) => ({ ...p, maxMm: { ...p.maxMm, [c]: v } }))}
               />
             ))}
           </div>

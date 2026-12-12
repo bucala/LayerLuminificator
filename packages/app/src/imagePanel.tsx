@@ -8,9 +8,11 @@ import { useAppStore } from './store';
 export function ImagePanel() {
   const { platform, pipeline } = useServices();
   const image = useAppStore((s) => s.image);
-  const params = useAppStore((s) => s.params);
+  const studio = useAppStore((s) => s.mode);
+  const adj = useAppStore((s) => (s.mode === 'chroma' ? s.chroma.image : s.params.image));
   const importing = useAppStore((s) => s.importing);
   const update = useAppStore((s) => s.update);
+  const updateChroma = useAppStore((s) => s.updateChroma);
 
   const openImage = async () => {
     const file = await platform.openFile([
@@ -19,9 +21,10 @@ export function ImagePanel() {
     if (file) await pipeline.importBytes(file.name, file.bytes);
   };
 
-  const adj = params.image;
-  const setImage = (patch: Partial<typeof adj>) =>
-    update((p) => ({ ...p, image: { ...p.image, ...patch } }));
+  const setImage = (patch: Partial<typeof adj>) => {
+    if (studio === 'chroma') updateChroma((p) => ({ ...p, image: { ...p.image, ...patch } }));
+    else update((p) => ({ ...p, image: { ...p.image, ...patch } }));
+  };
 
   return (
     <Section title="Picture">
@@ -42,6 +45,7 @@ export function ImagePanel() {
       {image && (
         <CropEditor
           image={image.prepared}
+          color={studio === 'chroma'}
           rotateQuarter={adj.rotateQuarter}
           crop={adj.crop}
           onChange={(crop) => setImage({ crop })}

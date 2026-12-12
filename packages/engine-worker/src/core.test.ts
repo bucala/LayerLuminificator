@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as ll from '@ll/engine-wasm';
-import { DEFAULT_LITHOPHANE, type LithophaneParams } from '@ll/schemas';
+import { DEFAULT_CHROMA, DEFAULT_LITHOPHANE, type LithophaneParams } from '@ll/schemas';
 import { createEngineCore, detectWasmSimd } from './core';
 
 const require = createRequire(import.meta.url);
@@ -14,6 +14,37 @@ beforeAll(() => {
 const small: LithophaneParams = { ...DEFAULT_LITHOPHANE, widthMm: 30, heightMm: 20, pitch: 0.25 };
 
 describe('createEngineCore', () => {
+  it('builds printable colour bodies and preserves them in registered 3MF and STL ZIP exports', () => {
+    const engine = createEngineCore(ll);
+    const p = { ...DEFAULT_CHROMA, widthMm: 10, heightMm: 10, pixelMm: 1 };
+    const rgba = new Uint8Array(4 * 10 * 10);
+    for (let i = 0; i < rgba.length; i += 4) rgba.set([28, 190, 201, 255], i);
+    const r = engine.buildChroma(rgba, 10, 10, p, { validate: true });
+    expect(r.grid).toEqual({ width: 10, height: 10 });
+    expect(r.layers).toHaveLength(400);
+    expect(r.bodies.map((b) => b.name)).toContain('white');
+    expect(r.bodies.length).toBeGreaterThan(1);
+    for (const body of r.bodies) {
+      expect(body.validation?.isWatertight).toBe(true);
+      expect(body.validation?.signedVolume).toBeGreaterThan(0);
+    }
+    const t = engine.chromaTransmission(p, new Uint8Array([0, 0, 0, 0, 1, 0, 0, 0]));
+    expect(t).toHaveLength(6);
+    expect(t[3]).toBeLessThan(t[0]!);
+    for (const vendor of ['generic', 'bambu', 'prusa'] as const) {
+      const entries = engine.unpackArchive(engine.writeChroma3mf(r.bodies, 'Colour plate', vendor));
+      expect(entries.map((e) => e.name)).toContain('3D/3dmodel.model');
+      const xml = new TextDecoder().decode(
+        entries.find((e) => e.name === '3D/3dmodel.model')?.data,
+      );
+      expect(xml).toContain('basematerials');
+      expect(xml).toContain('Colour plate');
+    }
+    const stls = engine.unpackArchive(engine.writeStlZip(r.bodies, 'Keep the origins aligned.'));
+    expect(stls).toHaveLength(r.bodies.length + 1);
+    expect(stls.map((e) => e.name)).toContain('white.stl');
+  });
+
   it('builds a watertight lithophane from the demo image', () => {
     const engine = createEngineCore(ll);
     const img = engine.demoImage(300, 200, 64);

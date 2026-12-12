@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_PROFILES,
+  DEFAULT_CHROMA,
   DEFAULT_LITHOPHANE,
   LithophaneParamsSchema,
   PROJECT_FORMAT,
@@ -60,13 +61,27 @@ describe('migrateProject', () => {
   };
 
   it('accepts a current project unchanged', () => {
-    expect(migrateProject(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+    const current = {
+      ...doc,
+      mode: 'chroma',
+      chroma: {
+        ...DEFAULT_CHROMA,
+        filaments: {
+          ...DEFAULT_CHROMA.filaments,
+          c: { ...DEFAULT_CHROMA.filaments.c, alphaMm: [2, 0.1, 0.3] },
+        },
+      },
+    };
+    expect(migrateProject(JSON.parse(JSON.stringify(current)))).toEqual(current);
   });
 
   it('fills settings missing from older files with defaults', () => {
     const { outline: _outline, ...older } = DEFAULT_LITHOPHANE;
     const { curve: _curve, ...olderImage } = DEFAULT_LITHOPHANE.image;
-    const p = migrateProject({ ...doc, params: { ...older, image: olderImage } }).params;
+    const migrated = migrateProject({ ...doc, params: { ...older, image: olderImage } });
+    expect(migrated.mode).toBe('mono');
+    expect(migrated.chroma).toEqual(DEFAULT_CHROMA);
+    const p = migrated.params;
     expect(p.outline).toEqual({ kind: 'rect' });
     expect(p.image.curve).toEqual([]);
   });

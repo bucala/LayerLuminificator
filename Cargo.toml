@@ -13,6 +13,7 @@ repository = "https://github.com/bucala/LayerLuminificator"
 
 [workspace.dependencies]
 ll-core = { path = "crates/ll-core" }
+ll-color = { path = "crates/ll-color" }
 ll-mesh = { path = "crates/ll-mesh" }
 ll-image = { path = "crates/ll-image" }
 ll-generators = { path = "crates/ll-generators" }

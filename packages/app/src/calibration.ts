@@ -109,18 +109,26 @@ export function sampleWedgePhoto(
   layout: WedgeLayout,
 ): [number, number, number][][] {
   const centres = wedgePatchCenters(layout);
-  const radius = Math.max(
-    1,
-    Math.round(((rect.x1 - rect.x0) / layout.gridWidth) * layout.patchPx * 0.25),
-  );
+  const sx = (rect.x1 - rect.x0) / layout.gridWidth;
+  const sy = (rect.y1 - rect.y0) / layout.gridHeight;
+  const rx = (sx * layout.patchPx) / 4;
+  const ry = (sy * layout.patchPx) / 4;
   return centres.map((row) =>
     row.map(([gx, gy]) => {
-      const cx = rect.x0 + (gx / layout.gridWidth) * (rect.x1 - rect.x0);
-      const cy = rect.y0 + (gy / layout.gridHeight) * (rect.y1 - rect.y0);
+      const cx = rect.x0 + gx * sx;
+      const cy = rect.y0 + gy * sy;
       const acc = [0, 0, 0];
       let n = 0;
-      for (let y = Math.max(0, Math.round(cy - radius)); y <= Math.min(photoHeight - 1, cy + radius); y++)
-        for (let x = Math.max(0, Math.round(cx - radius)); x <= Math.min(photoWidth - 1, cx + radius); x++) {
+      for (
+        let y = Math.max(0, Math.round(cy - ry));
+        y <= Math.min(photoHeight - 1, Math.round(cy + ry));
+        y++
+      )
+        for (
+          let x = Math.max(0, Math.round(cx - rx));
+          x <= Math.min(photoWidth - 1, Math.round(cx + rx));
+          x++
+        ) {
           const o = (y * photoWidth + x) * 4;
           acc[0] = acc[0]! + srgbToLinear(rgba[o]!);
           acc[1] = acc[1]! + srgbToLinear(rgba[o + 1]!);

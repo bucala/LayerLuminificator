@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHROMA_CHANNELS, type ChromaChannel } from '@ll/schemas';
 import {
   fitAbsorption,
@@ -39,13 +39,20 @@ export function CalibrationPanel() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const photoRef = useRef<ImageBitmap | null>(null);
-  const [photoName, setPhotoName] = useState<string | null>(null);
+  const [photoSize, setPhotoSize] = useState<{ width: number; height: number } | null>(null);
   const [rect, setRect] = useState<Rect | null>(null);
   const [fits, setFits] = useState<FitResult[] | null>(null);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
-  const [scale, setScale] = useState(1);
-
-  const layout = wedgeLayout(chroma.pixelMm);
+  const layout = useMemo(() => wedgeLayout(chroma.pixelMm), [chroma.pixelMm]);
+  const photoRequest = useRef(0);
+  useEffect(
+    () => () => {
+      photoRequest.current++;
+      photoRef.current?.close();
+      photoRef.current = null;
+    },
+    [],
+  );
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -62,31 +69,43 @@ export function CalibrationPanel() {
       ctx.strokeStyle = 'rgba(77, 163, 255, 0.55)';
       for (const [x, y, w, h] of o.patches) ctx.strokeRect(x, y, w, h);
     }
-  }, [rect, layout]);
+  }, [rect, layout, photoSize]);
 
   useEffect(draw, [draw]);
+  useEffect(() => setFits(null), [layout, chroma.layerHeightMm]);
 
   const importPhoto = async () => {
-    const file = await platform.openFile([IMAGE_FILTER]);
-    if (!file) return;
-    const photo = await createImageBitmap(new Blob([file.bytes as Uint8Array<ArrayBuffer>]));
-    photoRef.current?.close();
-    photoRef.current = photo;
-    const canvas = canvasRef.current;
-    if (canvas) {
-      const w = canvas.clientWidth || 280;
-      canvas.width = w;
-      canvas.height = Math.max(1, Math.round((w * photo.height) / photo.width));
-      setScale(photo.width / w);
+    const request = ++photoRequest.current;
+    try {
+      const file = await platform.openFile([IMAGE_FILTER]);
+      if (!file || request !== photoRequest.current) return;
+      const photo = await createImageBitmap(new Blob([file.bytes as Uint8Array<ArrayBuffer>]));
+      if (request !== photoRequest.current) {
+        photo.close();
+        return;
+      }
+      photoRef.current?.close();
+      photoRef.current = photo;
+      const scale = Math.min(1, 1200 / Math.max(photo.width, photo.height));
+      setPhotoSize({
+        width: Math.max(1, Math.round(photo.width * scale)),
+        height: Math.max(1, Math.round(photo.height * scale)),
+      });
+      setRect(null);
+      setFits(null);
+    } catch (error) {
+      if (request === photoRequest.current)
+        set({ error: `Could not open the wedge photo: ${String(error)}` });
     }
-    setPhotoName(file.name);
-    setRect(null);
-    setFits(null);
   };
 
   const canvasPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - box.left, y: e.clientY - box.top };
+    const scale = (n: number) => Math.max(0, Math.min(1, n));
+    return {
+      x: scale((e.clientX - box.left) / box.width) * e.currentTarget.width,
+      y: scale((e.clientY - box.top) / box.height) * e.currentTarget.height,
+    };
   };
 
   const finishRect = (r: Rect) => {
@@ -101,12 +120,27 @@ export function CalibrationPanel() {
     const photo = photoRef.current;
     const canvas = canvasRef.current;
     if (!photo || !canvas) return;
-    // Read the pixels straight from the displayed canvas (scaled photo).
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const samples = sampleWedgePhoto(data.data, canvas.width, canvas.height, norm, layout);
-    setFits(fitAbsorption(samples, chroma.layerHeightMm));
+    const candidate = fitAbsorption(samples, chroma.layerHeightMm);
+    if (
+      samples.some((row) => row[0]!.some((v) => !Number.isFinite(v) || v <= 0.01)) ||
+      candidate.some(
+        ({ alpha, rms }) =>
+          !Number.isFinite(rms) || alpha.some((v) => !Number.isFinite(v) || v > 50),
+      )
+    ) {
+      set({
+        error: 'Could not measure the wedge. Check the crop and use a brighter, evenly lit photo.',
+      });
+      draw();
+      return;
+    }
+    set({ error: null });
+    setFits(candidate);
   };
 
   const apply = () => {
@@ -125,8 +159,8 @@ export function CalibrationPanel() {
     <Section title="Calibration wizard">
       <p className="text-xs leading-relaxed text-ink-3">
         Print the step wedge (steps of {WEDGE_STEPS.join(', ')} layers at{' '}
-        {chroma.layerHeightMm.toFixed(2)} mm, face-down, one multi-material print), photograph it
-        on the same backlight you will use, then mark the wedge in the photo.
+        {chroma.layerHeightMm.toFixed(2)} mm, face-down, one multi-material print), photograph it on
+        the same backlight you will use, then mark the wedge in the photo.
       </p>
       <div className="flex gap-2">
         <Button
@@ -145,14 +179,21 @@ export function CalibrationPanel() {
         </Button>
       </div>
       <Button onClick={() => void importPhoto()}>Import wedge photo…</Button>
-      {photoName && (
+      {photoSize && (
         <>
           <canvas
             ref={canvasRef}
-            className="w-full cursor-crosshair rounded border border-line"
+            width={photoSize.width}
+            height={photoSize.height}
+            className="w-full cursor-crosshair touch-none rounded border border-line"
             onPointerDown={(e) => {
+              setFits(null);
               e.currentTarget.setPointerCapture(e.pointerId);
               dragRef.current = canvasPos(e);
+            }}
+            onPointerCancel={() => {
+              dragRef.current = null;
+              setRect(null);
             }}
             onPointerMove={(e) => {
               const start = dragRef.current;

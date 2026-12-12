@@ -156,14 +156,18 @@ function MeshView({
   );
 }
 
+const FRONT_VIEW = new Vector3(0.28, -1, 0.32).normalize();
+
 export function FitCamera({
   geometryKey,
   center,
   radius,
+  direction = FRONT_VIEW,
 }: {
   geometryKey: string;
   center: Vector3;
   radius: number;
+  direction?: Vector3;
 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
@@ -177,15 +181,13 @@ export function FitCamera({
     if (previous !== null && Math.abs(previous - radius) / radius < 0.05) return;
     fittedSize.current = radius;
     const distance = radius / Math.sin((camera.fov * Math.PI) / 360);
-    // Prints are generated facing −Y, so look from the front and slightly above.
-    const direction = new Vector3(0.28, -1, 0.32).normalize();
     camera.position.copy(center).addScaledVector(direction, distance * 1.05);
     camera.near = Math.max(0.1, distance / 100);
     camera.far = distance * 20;
     camera.updateProjectionMatrix();
     controls.current?.target.copy(center);
     controls.current?.update();
-  }, [geometryKey, center, radius, camera]);
+  }, [geometryKey, center, radius, camera, direction]);
 
   return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} />;
 }

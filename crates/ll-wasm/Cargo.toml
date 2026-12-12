@@ -11,6 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+ll-color.workspace = true
 ll-core.workspace = true
 ll-export.workspace = true
 ll-generators.workspace = true

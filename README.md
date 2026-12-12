@@ -7,8 +7,11 @@ Offline, cross-platform app for turning 2D images into watertight, 3D-printable 
 - Phase 1 implementation notes: [docs/phase1-notes.md](docs/phase1-notes.md)
 - Phase 2 implementation notes: [docs/phase2-notes.md](docs/phase2-notes.md)
 - Phase 3 implementation notes: [docs/phase3-notes.md](docs/phase3-notes.md)
+- Phase 4 implementation notes: [docs/phase4-notes.md](docs/phase4-notes.md)
 
-**Status:** Phase 3 (shapes II). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, tone curve, sharpening, smoothing), and generates watertight flat, curved, lampshade, night-light, sphere/moon-lamp and light-box lithophanes. Spheres take E14/E27/puck/custom collars; light boxes come with a housing (LED channel, posts), lid (5-sided) and diffuser; lampshades can get a lamp spider. Outlines can be rectangular, oval, heart-shaped, or traced from the picture. Printer/filament profiles, `.llproj` project files, live coarse preview with automatic full-resolution refine, backlit/thickness/wireframe previews, and 3MF (one object per part) or STL (ZIP for multi-part) export with slicer hints.
+**Chromaphane studio:** switch to **Chromaphane** to build a flat CMYKW print, simulate a backlight, and export registered filament bodies. The studio also exports a calibration wedge and a single-extruder approximation with a filament-swap schedule.
+
+**Status:** Phase 4 (Chromaphane studio). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, tone curve, sharpening, smoothing), and generates watertight flat, curved, lampshade, night-light, sphere/moon-lamp and light-box lithophanes. Spheres take E14/E27/puck/custom collars; light boxes come with a housing (LED channel, posts), lid (5-sided) and diffuser; lampshades can get a lamp spider. Outlines can be rectangular, oval, heart-shaped, or traced from the picture. Printer/filament profiles, `.llproj` project files, live coarse preview with automatic full-resolution refine, backlit/thickness/wireframe previews, and 3MF or STL (ZIP for multi-part) export with slicer hints.
 
 ## Repository layout
 
@@ -29,7 +32,8 @@ crates/
   ll-image/            Luminance extraction, resampling, tone edits, thickness mapping
   ll-mesh/             Height field → closed solid builder (relief, coarse back, walls, holes)
   ll-generators/       Flat and curved lithophane generators (frame, holes, base)
-  ll-export/           Binary STL writer
+  ll-color/            Colour solver, calibration lattice and filament bodies
+  ll-export/           STL, 3MF and ZIP writers
   ll-wasm/             wasm-bindgen facade (the only crate that knows about JS)
 tools/llgen/           Headless runner: golden mesh tests and benchmarks on the production WASM
 fixtures/golden/       Golden test cases and expected mesh hashes

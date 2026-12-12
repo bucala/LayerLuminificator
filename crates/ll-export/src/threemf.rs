@@ -2,6 +2,9 @@
 
 use crate::archive::{ZipEntry, write_zip};
 
+mod color;
+pub use color::{ColoredThreeMfObject, SlicerVendor, ThreeMfError, write_colored_3mf};
+
 pub struct ThreeMfMeta<'a> {
     pub title: &'a str,
     pub application: &'a str,
@@ -83,11 +86,7 @@ fn model_xml(objects: &[ThreeMfObject], meta: &ThreeMfMeta) -> Vec<u8> {
         .as_bytes(),
     );
     for (name, value) in [("Title", meta.title), ("Application", meta.application)] {
-        out.extend_from_slice(b"<metadata name=\"");
-        out.extend_from_slice(name.as_bytes());
-        out.extend_from_slice(b"\">");
-        escape_xml(&mut out, value);
-        out.extend_from_slice(b"</metadata>\n");
+        write_metadata(&mut out, name, value);
     }
     out.extend_from_slice(b"<resources>\n");
     for (k, o) in objects.iter().enumerate() {
@@ -110,6 +109,20 @@ fn model_xml(objects: &[ThreeMfObject], meta: &ThreeMfMeta) -> Vec<u8> {
 }
 
 fn write_mesh(out: &mut Vec<u8>, positions: &[f32], indices: &[u32]) {
+    write_vertices(out, positions);
+    out.extend_from_slice(b"</vertices>\n<triangles>\n");
+    write_triangles(out, indices, 0, None);
+}
+
+fn write_metadata(out: &mut Vec<u8>, name: &str, value: &str) {
+    out.extend_from_slice(b"<metadata name=\"");
+    out.extend_from_slice(name.as_bytes());
+    out.extend_from_slice(b"\">");
+    escape_xml(out, value);
+    out.extend_from_slice(b"</metadata>\n");
+}
+
+fn write_vertices(out: &mut Vec<u8>, positions: &[f32]) {
     for v in positions.chunks_exact(3) {
         out.extend_from_slice(b"<vertex x=\"");
         write_coord(out, v[0]);
@@ -119,14 +132,20 @@ fn write_mesh(out: &mut Vec<u8>, positions: &[f32], indices: &[u32]) {
         write_coord(out, v[2]);
         out.extend_from_slice(b"\"/>\n");
     }
-    out.extend_from_slice(b"</vertices>\n<triangles>\n");
+}
+
+fn write_triangles(out: &mut Vec<u8>, indices: &[u32], offset: u64, material: Option<u64>) {
     for t in indices.chunks_exact(3) {
         out.extend_from_slice(b"<triangle v1=\"");
-        write_u64(out, t[0] as u64);
+        write_u64(out, t[0] as u64 + offset);
         out.extend_from_slice(b"\" v2=\"");
-        write_u64(out, t[1] as u64);
+        write_u64(out, t[1] as u64 + offset);
         out.extend_from_slice(b"\" v3=\"");
-        write_u64(out, t[2] as u64);
+        write_u64(out, t[2] as u64 + offset);
+        if let Some(index) = material {
+            out.extend_from_slice(b"\" pid=\"1\" p1=\"");
+            write_u64(out, index);
+        }
         out.extend_from_slice(b"\"/>\n");
     }
 }
@@ -207,7 +226,7 @@ mod tests {
         String::from_utf8(v).unwrap()
     }
 
-    fn unzip(bytes: &[u8]) -> Vec<(String, String)> {
+    pub(super) fn unzip(bytes: &[u8]) -> Vec<(String, String)> {
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
         (0..archive.len())
             .map(|i| {
@@ -219,14 +238,14 @@ mod tests {
             .collect()
     }
 
-    fn attr(tag: &str, name: &str) -> String {
+    pub(super) fn attr(tag: &str, name: &str) -> String {
         let key = format!(" {name}=\"");
         let start = tag.find(&key).unwrap() + key.len();
         let end = start + tag[start..].find('"').unwrap();
         tag[start..end].to_string()
     }
 
-    fn parse_model(xml: &str) -> (Vec<f32>, Vec<u32>) {
+    pub(super) fn parse_model(xml: &str) -> (Vec<f32>, Vec<u32>) {
         let mut pos = Vec::new();
         let mut idx = Vec::new();
         for line in xml.lines() {
@@ -286,6 +305,7 @@ mod tests {
         let idx = [0, 2, 1, 0, 1, 3, 1, 2, 3, 0, 3, 2];
         let bytes = write_3mf(&pos, &idx, &META);
         assert!(bytes.starts_with(b"PK\x03\x04"));
+        assert_eq!((bytes.len(), crc32fast::hash(&bytes)), (1091, 0x0435_15dd));
         let entries = unzip(&bytes);
         let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["[Content_Types].xml", "_rels/.rels", MODEL_PATH]);

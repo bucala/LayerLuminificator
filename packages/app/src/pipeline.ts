@@ -18,6 +18,7 @@ import { WEDGE_STEPS, wedgeLayers, wedgeLayout, wedgeParams } from './calibratio
 import { invalidChromaReason, previewChromaParams } from './chromaDerive';
 import { meshBounds, previewParams } from './derive';
 import { hintsAsText, slicerHints } from './hints';
+import { heightfieldMesh, PRUSA_SWAP_PATH, prusaSwapXml, solveSwap, swapSchedule } from './swap';
 import { findProfile, saveActiveProfileId, saveCustomProfiles } from './profiles';
 import {
   buildChromaKey,
@@ -58,7 +59,7 @@ function printNotes(title: string, partNames: string[], hints: string): string {
     '',
     ...partNames.map((n) => `- ${n}`),
     '',
-    '## Slicer settings for the lithophane',
+    '## Slicer settings',
     '',
     hints,
     '',
@@ -312,9 +313,13 @@ export class BuildPipeline {
         roundTripMs: performance.now() - started,
         bounds: meshBounds(result.mesh.positions),
       };
-      this.#store.getState().set({ preview: tier, error: null });
+      const current = this.#store.getState();
+      if (current.mode === 'mono' && buildKey(current) === key)
+        current.set({ preview: tier, error: null });
     } catch (error) {
-      this.#store.getState().set({ error: message(error) });
+      const current = this.#store.getState();
+      if (current.mode === 'mono' && buildKey(current) === key)
+        current.set({ error: message(error) });
     } finally {
       this.#previewRunning = false;
       this.#store.getState().set({ previewBusy: false });
@@ -354,7 +359,9 @@ export class BuildPipeline {
         roundTripMs: performance.now() - started,
         bounds: meshBounds(result.mesh.positions),
       };
-      if (buildKey(this.#store.getState()) === key) this.#store.getState().set({ final: tier });
+      const current = this.#store.getState();
+      if (signal.aborted || current.mode !== 'mono' || buildKey(current) !== key) return null;
+      current.set({ final: tier, error: null });
       return tier;
     } catch (error) {
       if (!isAbortError(error)) this.#store.getState().set({ error: message(error) });
@@ -465,9 +472,13 @@ export class BuildPipeline {
         roundTripMs: performance.now() - started,
         alphas,
       };
-      this.#store.getState().set({ chromaPreview: tier, error: null });
+      const current = this.#store.getState();
+      if (current.mode === 'chroma' && buildChromaKey(current) === key)
+        current.set({ chromaPreview: tier, error: null });
     } catch (error) {
-      this.#store.getState().set({ error: message(error) });
+      const current = this.#store.getState();
+      if (current.mode === 'chroma' && buildChromaKey(current) === key)
+        current.set({ error: message(error) });
     } finally {
       this.#previewRunning = false;
       this.#store.getState().set({ previewBusy: false });
@@ -507,8 +518,10 @@ export class BuildPipeline {
         roundTripMs: performance.now() - started,
         alphas,
       };
-      if (buildChromaKey(this.#store.getState()) === key)
-        this.#store.getState().set({ chromaFinal: tier });
+      const current = this.#store.getState();
+      if (signal.aborted || current.mode !== 'chroma' || buildChromaKey(current) !== key)
+        return null;
+      current.set({ chromaFinal: tier, error: null });
       return tier;
     } catch (error) {
       if (!isAbortError(error)) this.#store.getState().set({ error: message(error) });
@@ -531,7 +544,7 @@ export class BuildPipeline {
     try {
       const tier = await this.refineChroma();
       if (!tier) return;
-      const broken = tier.result.bodies.find((b) => b.validation && !b.validation.isWatertight);
+      const broken = tier.result.bodies.find((b) => !b.validation?.isWatertight);
       if (broken) {
         set({ error: `The ${broken.name} body did not pass validation, so nothing was exported.` });
         return;
@@ -550,7 +563,11 @@ export class BuildPipeline {
       let file: string;
       let filter: FileTypeFilter;
       if (format === '3mf') {
-        bytes = await this.#engine.writeChroma3mf(bodies, title, this.#store.getState().chromaVendor);
+        bytes = await this.#engine.writeChroma3mf(
+          bodies,
+          title,
+          this.#store.getState().chromaVendor,
+        );
         file = `${stem}.3mf`;
         filter = FILTERS['3mf'];
       } else {
@@ -577,6 +594,64 @@ export class BuildPipeline {
       set({ exporting: false });
     }
   }
+  async exportSwap(platform: PlatformAdapter): Promise<void> {
+    const { set } = this.#store.getState();
+    set({ exporting: true, error: null, notice: null });
+    try {
+      const tier = await this.refineChroma();
+      if (!tier) return;
+      const {
+        params: p,
+        result: { layers, grid, whiteLayers },
+        alphas,
+      } = tier;
+      const { boundaries, tops } = solveSwap(layers, alphas, p.order, p.maxMm, p.layerHeightMm);
+      const top = tops.reduce((max, value) => Math.max(max, value), 0);
+      const whiteMm = whiteLayers * p.layerHeightMm;
+      const mesh = heightfieldMesh(tops, grid.width, grid.height, p.widthMm, p.heightMm, whiteMm);
+      const notes = swapSchedule(
+        p.order,
+        p.order.map((c) => p.filaments[c].name),
+        p.white.name,
+        whiteMm,
+        boundaries,
+        p.layerHeightMm,
+        top,
+      );
+      const base = safeBase(this.#store.getState().image?.name ?? 'chromaphane', 'chromaphane');
+      const colors = p.order.map((c) => p.filaments[c].color);
+      const encode = new TextEncoder();
+      const project = await this.#engine.writeChroma3mf(
+        [{ name: 'swap-relief', color: p.white.color, ...mesh }],
+        'Single-extruder chromaphane',
+        'prusa',
+        [
+          {
+            name: PRUSA_SWAP_PATH,
+            data: encode.encode(prusaSwapXml(colors, whiteMm, boundaries, p.layerHeightMm, top)),
+          },
+        ],
+      );
+      const stl = await this.#engine.writeStl(
+        mesh.positions,
+        mesh.indices,
+        'Single-extruder chromaphane',
+      );
+      const bytes = await this.#engine.packArchive([
+        { name: 'swap-relief.3mf', data: project },
+        { name: 'swap-relief.stl', data: stl },
+        { name: 'print-notes.md', data: encode.encode(notes) },
+      ]);
+      const file = `${base}-single-extruder.zip`;
+      const saved = await platform.saveFile(bytes, file, ZIP_FILTER);
+      if (saved.saved) set({ notice: `Saved ${saved.path ?? file}` });
+    } catch (error) {
+      set({ error: `Export failed: ${message(error)}` });
+    } finally {
+      set({ exporting: false });
+    }
+  }
+
   /** Exports the calibration step wedge for the current filament set. */
   async exportCalibration(platform: PlatformAdapter, format: ExportFormat): Promise<void> {
     const { set } = this.#store.getState();
@@ -602,7 +677,11 @@ export class BuildPipeline {
       let file: string;
       let filter: FileTypeFilter;
       if (format === '3mf') {
-        bytes = await this.#engine.writeChroma3mf(bodies, title, this.#store.getState().chromaVendor);
+        bytes = await this.#engine.writeChroma3mf(
+          bodies,
+          title,
+          this.#store.getState().chromaVendor,
+        );
         file = 'calibration-wedge.3mf';
         filter = FILTERS['3mf'];
       } else {
@@ -612,7 +691,9 @@ export class BuildPipeline {
           [
             'Print face-down as exported, 100% infill, no supports.',
             `Use the same filaments and layer height (${p.layerHeightMm} mm) as in the app.`,
-            'Rows top to bottom: C, M, Y, K; steps left to right: ' + WEDGE_STEPS.join(', ') + ' layers.',
+            'Rows top to bottom: C, M, Y, K; steps left to right: ' +
+              WEDGE_STEPS.join(', ') +
+              ' layers.',
           ].join('\n'),
         );
         bytes = await this.#engine.writeStlZip(
@@ -642,8 +723,10 @@ async function measureChromaAlphas(engine: EngineClient, p: ChromaParams): Promi
   samples[9] = 1; // m
   samples[14] = 1; // y
   samples[19] = 1; // k
-  const t = await engine.chromaTransmission(p, samples);
-  const ln = (a: number, b: number) => Math.log(a / Math.max(b, 1e-9)) / h;
+  const probe = { ...p, whiteMm: 0.2 };
+  const probeWhiteMm = Math.round(probe.whiteMm / h + 1e-10) * h;
+  const t = await engine.chromaTransmission(probe, samples);
+  const ln = (a: number, b: number) => Math.log(a / b) / h;
   const pick = (i: number): [number, number, number] => [t[i * 3]!, t[i * 3 + 1]!, t[i * 3 + 2]!];
   const [w0r, w0g, w0b] = pick(0);
   const alpha = (i: number): [number, number, number] => [
@@ -652,9 +735,9 @@ async function measureChromaAlphas(engine: EngineClient, p: ChromaParams): Promi
     ln(w0b, t[i * 3 + 2]!),
   ];
   const w: [number, number, number] = [
-    -Math.log(Math.max(w0r, 1e-9)) / p.whiteMm,
-    -Math.log(Math.max(w0g, 1e-9)) / p.whiteMm,
-    -Math.log(Math.max(w0b, 1e-9)) / p.whiteMm,
+    -Math.log(w0r) / probeWhiteMm,
+    -Math.log(w0g) / probeWhiteMm,
+    -Math.log(w0b) / probeWhiteMm,
   ];
   return { c: alpha(1), m: alpha(2), y: alpha(3), k: alpha(4), w };
 }

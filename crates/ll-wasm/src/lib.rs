@@ -201,6 +201,137 @@ pub fn build_lithophane(
     })
 }
 
+#[wasm_bindgen]
+pub struct ChromaBuild {
+    lattice: ll_color::ChromaLattice,
+    bodies: Vec<ll_color::ChromaBody>,
+    white_layers: u8,
+    image_ms: f64,
+    solve_ms: f64,
+    mesh_ms: f64,
+}
+
+#[wasm_bindgen]
+impl ChromaBuild {
+    #[wasm_bindgen(getter, js_name = gridWidth)]
+    pub fn grid_width(&self) -> usize {
+        self.lattice.grid.width
+    }
+
+    #[wasm_bindgen(getter, js_name = gridHeight)]
+    pub fn grid_height(&self) -> usize {
+        self.lattice.grid.height
+    }
+
+    #[wasm_bindgen(getter, js_name = whiteLayers)]
+    pub fn white_layers(&self) -> u8 {
+        self.white_layers
+    }
+
+    #[wasm_bindgen(getter, js_name = bodyCount)]
+    pub fn body_count(&self) -> usize {
+        self.bodies.len()
+    }
+
+    #[wasm_bindgen(getter, js_name = imageMs)]
+    pub fn image_ms(&self) -> f64 {
+        self.image_ms
+    }
+
+    #[wasm_bindgen(getter, js_name = solveMs)]
+    pub fn solve_ms(&self) -> f64 {
+        self.solve_ms
+    }
+
+    #[wasm_bindgen(getter, js_name = meshMs)]
+    pub fn mesh_ms(&self) -> f64 {
+        self.mesh_ms
+    }
+
+    #[wasm_bindgen(js_name = bodyName)]
+    pub fn body_name(&self, index: usize) -> Option<String> {
+        self.bodies.get(index).map(|b| b.name.to_owned())
+    }
+
+    #[wasm_bindgen(js_name = bodyColor)]
+    pub fn body_color(&self, index: usize) -> Option<String> {
+        self.bodies.get(index).map(|b| b.color.clone())
+    }
+
+    #[wasm_bindgen(js_name = takeBodyPositions)]
+    pub fn take_body_positions(&mut self, index: usize) -> Vec<f32> {
+        self.bodies
+            .get_mut(index)
+            .map(|b| std::mem::take(&mut b.mesh.positions))
+            .unwrap_or_default()
+    }
+
+    #[wasm_bindgen(js_name = takeBodyIndices)]
+    pub fn take_body_indices(&mut self, index: usize) -> Vec<u32> {
+        self.bodies
+            .get_mut(index)
+            .map(|b| std::mem::take(&mut b.mesh.indices))
+            .unwrap_or_default()
+    }
+
+    #[wasm_bindgen(js_name = takeLayers)]
+    pub fn take_layers(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.lattice.layers)
+    }
+}
+
+fn finish_chroma(
+    lattice: ll_color::ChromaLattice,
+    params: &ll_color::ChromaParams,
+    image_ms: f64,
+    solve_ms: f64,
+) -> Result<ChromaBuild, JsError> {
+    let start = perf_now();
+    let (bodies, white_layers) = ll_color::mesh_chroma(&lattice, params).map_err(js_err)?;
+    Ok(ChromaBuild {
+        lattice,
+        bodies,
+        white_layers,
+        image_ms,
+        solve_ms,
+        mesh_ms: perf_now() - start,
+    })
+}
+
+#[wasm_bindgen(js_name = buildChromaphane)]
+pub fn build_chromaphane(
+    rgba: &[u8],
+    width: usize,
+    height: usize,
+    params: JsValue,
+) -> Result<ChromaBuild, JsError> {
+    let params = serde_wasm_bindgen::from_value(params).map_err(js_err)?;
+    let t0 = perf_now();
+    let image = ll_color::prepare_chroma(rgba, width, height, &params).map_err(js_err)?;
+    let t1 = perf_now();
+    let lattice = ll_color::solve_chroma(image, &params);
+    finish_chroma(lattice, &params, t1 - t0, perf_now() - t1)
+}
+
+#[wasm_bindgen(js_name = buildChromaLattice)]
+pub fn build_chroma_lattice(
+    layers: Vec<u8>,
+    grid_width: usize,
+    grid_height: usize,
+    params: JsValue,
+) -> Result<ChromaBuild, JsError> {
+    let params = serde_wasm_bindgen::from_value(params).map_err(js_err)?;
+    let lattice =
+        ll_color::explicit_lattice(layers, grid_width, grid_height, &params).map_err(js_err)?;
+    finish_chroma(lattice, &params, 0.0, 0.0)
+}
+
+#[wasm_bindgen(js_name = chromaTransmission)]
+pub fn chroma_transmission(params: JsValue, layers: &[u8]) -> Result<Vec<f32>, JsError> {
+    let params = serde_wasm_bindgen::from_value(params).map_err(js_err)?;
+    ll_color::transmission(&params, layers).map_err(js_err)
+}
+
 /// Binary STL with facet normals.
 #[wasm_bindgen(js_name = writeStl)]
 pub fn write_stl(positions: &[f32], indices: &[u32], header: &str) -> Result<Vec<u8>, JsError> {
@@ -309,11 +440,29 @@ pub fn read_archive(bytes: &[u8]) -> Result<ArchiveReader, JsError> {
         .map_err(js_err)
 }
 
-/// Collects parts for a multi-object 3MF package.
+struct ThreeMfPart {
+    name: String,
+    color: Option<String>,
+    positions: Vec<f32>,
+    indices: Vec<u32>,
+}
+
+impl ThreeMfPart {
+    fn mesh(&self) -> ll_export::ThreeMfObject<'_> {
+        ll_export::ThreeMfObject {
+            name: &self.name,
+            positions: &self.positions,
+            indices: &self.indices,
+        }
+    }
+}
+
+/// Collects parts and attachments for a 3MF package.
 #[wasm_bindgen]
 #[derive(Default)]
 pub struct ThreeMfBuilder {
-    parts: Vec<(String, Vec<f32>, Vec<u32>)>,
+    parts: Vec<ThreeMfPart>,
+    files: Vec<(String, Vec<u8>)>,
 }
 
 #[wasm_bindgen]
@@ -329,29 +478,80 @@ impl ThreeMfBuilder {
         positions: Vec<f32>,
         indices: Vec<u32>,
     ) -> Result<(), JsError> {
+        self.add_part(name, None, positions, indices)
+    }
+
+    #[wasm_bindgen(js_name = addColored)]
+    pub fn add_colored(
+        &mut self,
+        name: String,
+        color: String,
+        positions: Vec<f32>,
+        indices: Vec<u32>,
+    ) -> Result<(), JsError> {
+        self.add_part(name, Some(color), positions, indices)
+    }
+
+    #[wasm_bindgen(js_name = addFile)]
+    pub fn add_file(&mut self, name: String, data: Vec<u8>) {
+        self.files.push((name, data));
+    }
+
+    fn add_part(
+        &mut self,
+        name: String,
+        color: Option<String>,
+        positions: Vec<f32>,
+        indices: Vec<u32>,
+    ) -> Result<(), JsError> {
         check_buffers(positions.len(), indices.len())?;
         let vertices = (positions.len() / 3) as u32;
         if indices.iter().any(|&i| i >= vertices) {
             return Err(JsError::new("index out of range"));
         }
-        self.parts.push((name, positions, indices));
+        self.parts.push(ThreeMfPart {
+            name,
+            color,
+            positions,
+            indices,
+        });
         Ok(())
     }
 
     pub fn finish(&self, title: &str) -> Vec<u8> {
-        let objects: Vec<ll_export::ThreeMfObject> = self
-            .parts
-            .iter()
-            .map(|(name, positions, indices)| ll_export::ThreeMfObject {
-                name,
-                positions,
-                indices,
-            })
-            .collect();
+        let objects: Vec<_> = self.parts.iter().map(ThreeMfPart::mesh).collect();
         let meta = ll_export::ThreeMfMeta {
             title,
             application: "LayerLuminificator",
         };
         ll_export::write_3mf_objects(&objects, &meta)
+    }
+
+    #[wasm_bindgen(js_name = finishVendor)]
+    pub fn finish_vendor(&self, title: &str, vendor: &str) -> Result<Vec<u8>, JsError> {
+        let vendor = vendor.parse().map_err(js_err)?;
+        let parts =
+            self.parts
+                .iter()
+                .map(|part| {
+                    let color = part.color.as_deref().ok_or_else(|| {
+                        JsError::new("colored 3MF requires a color for every part")
+                    })?;
+                    Ok(ll_export::ColoredThreeMfObject {
+                        mesh: part.mesh(),
+                        color,
+                    })
+                })
+                .collect::<Result<Vec<_>, JsError>>()?;
+        let files: Vec<_> = self
+            .files
+            .iter()
+            .map(|(name, data)| ll_export::ZipEntry { name, data })
+            .collect();
+        let meta = ll_export::ThreeMfMeta {
+            title,
+            application: "LayerLuminificator",
+        };
+        ll_export::write_colored_3mf(&parts, &meta, vendor, &files).map_err(js_err)
     }
 }

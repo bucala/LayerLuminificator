@@ -32,11 +32,13 @@ const MIN_CROP = 0.05;
  */
 export function CropEditor({
   image,
+  color = false,
   rotateQuarter,
   crop,
   onChange,
 }: {
   image: PreparedImage;
+  color?: boolean;
   rotateQuarter: number;
   crop: CropRect;
   onChange: (c: CropRect) => void;
@@ -55,17 +57,33 @@ export function CropEditor({
     if (!canvas || !ctx) return;
     canvas.width = size.width;
     canvas.height = size.height;
-    const source = toImageData(image.preview);
+    const rgba = color ? image.rgba : null;
+    const source = rgba
+      ? new ImageData(new Uint8ClampedArray(rgba.data), rgba.width, rgba.height)
+      : toImageData(image.preview);
     const off = document.createElement('canvas');
-    off.width = image.preview.width;
-    off.height = image.preview.height;
+    off.width = source.width;
+    off.height = source.height;
     off.getContext('2d')!.putImageData(source, 0, 0);
     ctx.save();
     ctx.translate(size.width / 2, size.height / 2);
     ctx.rotate((rotateQuarter * Math.PI) / 2);
-    ctx.drawImage(off, -image.preview.width / 2, -image.preview.height / 2);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(
+      -image.preview.width / 2,
+      -image.preview.height / 2,
+      image.preview.width,
+      image.preview.height,
+    );
+    ctx.drawImage(
+      off,
+      -image.preview.width / 2,
+      -image.preview.height / 2,
+      image.preview.width,
+      image.preview.height,
+    );
     ctx.restore();
-  }, [image, rotateQuarter, size.width, size.height]);
+  }, [color, image, rotateQuarter, size.width, size.height]);
 
   const toNormalised = (e: { clientX: number; clientY: number }): [number, number] => {
     const rect = canvasRef.current!.getBoundingClientRect();

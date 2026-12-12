@@ -2,7 +2,17 @@ import { useEffect, useMemo } from 'react';
 
 import { Canvas } from '@react-three/fiber';
 import { Grid } from '@react-three/drei';
-import { Box3, BufferAttribute, BufferGeometry, DataTexture, RGBAFormat, ShaderMaterial, Sphere, UnsignedByteType, Vector3 } from 'three';
+import {
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  DataTexture,
+  RGBAFormat,
+  ShaderMaterial,
+  Sphere,
+  UnsignedByteType,
+  Vector3,
+} from 'three';
 
 import type { ChromaBody, ChromaParams } from '@ll/schemas';
 import { cctToLinearRgb } from './backlight';
@@ -21,6 +31,7 @@ export interface ChromaViewProps {
   /** Planar C,M,Y,K layer counts, row 0 = top of the picture. */
   layers: Uint8Array | null;
   grid: { width: number; height: number } | null;
+  whiteLayers?: number;
   alphas: ChromaAlphas | null;
   params: ChromaParams;
   mode: RenderMode;
@@ -33,6 +44,7 @@ export function ChromaView({
   bodies,
   layers,
   grid,
+  whiteLayers,
   alphas,
   params,
   mode,
@@ -41,8 +53,10 @@ export function ChromaView({
   className,
 }: ChromaViewProps) {
   const dark = mode === 'backlight';
-  const W = params.widthMm + 2 * params.borderMm;
-  const H = params.heightMm + 2 * params.borderMm;
+  const frame = params.borderMm >= 1e-4 ? params.borderMm : 0;
+  const W = params.widthMm + 2 * frame;
+  const H = params.heightMm + 2 * frame;
+  const whiteMm = whiteLayers == null ? params.whiteMm : whiteLayers * params.layerHeightMm;
 
   const bodyGeometries = useMemo(
     () => (mode === 'backlight' ? [] : (bodies ?? []).map(bodyGeometry)),
@@ -51,7 +65,7 @@ export function ChromaView({
   useEffect(() => () => bodyGeometries.forEach((g) => g.dispose()), [bodyGeometries]);
 
   const maxZ = useMemo(() => {
-    let top = params.whiteMm;
+    let top = whiteMm;
     if (layers && grid) {
       const n = grid.width * grid.height;
       let max = 0;
@@ -62,7 +76,7 @@ export function ChromaView({
       top += max * params.layerHeightMm;
     }
     return top;
-  }, [layers, grid, params]);
+  }, [layers, grid, params.layerHeightMm, whiteMm]);
 
   const fit = useMemo(() => {
     const box = new Box3();
@@ -102,6 +116,8 @@ export function ChromaView({
             light={light}
             width={W}
             height={H}
+            frame={frame}
+            whiteMm={whiteMm}
             z={maxZ}
           />
         ) : (
@@ -117,12 +133,19 @@ export function ChromaView({
             </mesh>
           ))
         )}
-        <FitCamera geometryKey={fit.radius.toFixed(3)} center={fit.center} radius={fit.radius} />
+        <FitCamera
+          geometryKey={fit.radius.toFixed(3)}
+          center={fit.center}
+          radius={fit.radius}
+          direction={PLATE_VIEW}
+        />
         {onStats && <StatsProbe onStats={onStats} />}
       </Canvas>
     </div>
   );
 }
+
+const PLATE_VIEW = new Vector3(0.05, -0.2, 1).normalize();
 
 function bodyGeometry(body: ChromaBody): BufferGeometry {
   const geometry = new BufferGeometry();
@@ -151,6 +174,7 @@ const previewFragment = /* glsl */ `
   uniform vec3 uAW;
   uniform float uLayerH;
   uniform float uWhiteMm;
+  uniform float uFrameMm;
   uniform vec3 uLight;
   uniform float uGain;
   uniform vec2 uMargin;
@@ -159,12 +183,13 @@ const previewFragment = /* glsl */ `
   void main() {
     vec2 uv = (vUv - uMargin) / (1.0 - 2.0 * uMargin);
     vec4 layers = vec4(0.0);
-    if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
+    bool picture = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+    if (picture) {
       layers = texture2D(uLayers, uv) * 255.0;
     }
     vec4 t = layers * uLayerH;
     vec3 trans =
-      exp(-uAW * uWhiteMm) *
+      exp(-uAW * (picture ? uWhiteMm : uFrameMm)) *
       exp(-uAC * t.x) *
       exp(-uAM * t.y) *
       exp(-uAY * t.z) *
@@ -184,6 +209,8 @@ function ColourPreview({
   light,
   width,
   height,
+  frame,
+  whiteMm,
   z,
 }: {
   layers: Uint8Array;
@@ -193,6 +220,8 @@ function ColourPreview({
   light: { cct: number; intensity: number };
   width: number;
   height: number;
+  frame: number;
+  whiteMm: number;
   z: number;
 }) {
   const material = useMemo(() => {
@@ -220,25 +249,28 @@ function ColourPreview({
         uAK: { value: new Vector3(...alphas.k) },
         uAW: { value: new Vector3(...alphas.w) },
         uLayerH: { value: params.layerHeightMm },
-        uWhiteMm: { value: params.whiteMm },
+        uWhiteMm: { value: whiteMm },
+        uFrameMm: { value: z },
         uLight: { value: new Vector3(1, 1, 1) },
         uGain: { value: 1 },
-        uMargin: { value: [params.borderMm / width, params.borderMm / height] },
+        uMargin: { value: [frame / width, frame / height] },
       },
       vertexShader: previewVertex,
       fragmentShader: previewFragment,
     });
     return m;
-  }, [layers, grid, alphas, params, width, height]);
+  }, [layers, grid, alphas, params.layerHeightMm, width, height, frame, whiteMm, z]);
 
   useEffect(() => {
     const u = material.uniforms;
     const lightRgb = cctToLinearRgb(light.cct);
     (u.uLight!.value as Vector3).set(...lightRgb);
-    const tw = Math.exp(-alphas.w[0]! * params.whiteMm);
-    const lum = 0.2126 * lightRgb[0] + 0.7152 * lightRgb[1] + 0.0722 * lightRgb[2];
-    u.uGain!.value = light.intensity / Math.max(lum * tw, 1e-6);
-  }, [material, light, alphas, params]);
+    const lum =
+      0.2126 * lightRgb[0] * Math.exp(-alphas.w[0] * whiteMm) +
+      0.7152 * lightRgb[1] * Math.exp(-alphas.w[1] * whiteMm) +
+      0.0722 * lightRgb[2] * Math.exp(-alphas.w[2] * whiteMm);
+    u.uGain!.value = light.intensity / Math.max(lum, 1e-6);
+  }, [material, light, alphas, whiteMm]);
 
   useEffect(
     () => () => {

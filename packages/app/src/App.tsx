@@ -12,7 +12,7 @@ import { ServicesContext } from './services';
 import { OutlinePanel } from './outlinePanel';
 import { ProfilePanel, ProjectPanel } from './profilePanel';
 import { ShapePanel } from './shapePanel';
-import { useAppStore } from './store';
+import { currentChromaFinal, useAppStore } from './store';
 
 export interface AppProps {
   platform: PlatformAdapter;
@@ -52,7 +52,6 @@ export function App({ platform, engine }: AppProps) {
           <aside className="order-2 w-full shrink-0 overflow-y-auto border-line md:order-1 md:w-80 md:border-r">
             <ImagePanel />
             <ModeSwitch />
-
           </aside>
           <main className="order-1 min-h-[50vh] flex-1 md:order-2">
             <ViewportArea />
@@ -107,7 +106,7 @@ function ViewportArea() {
   const set = useAppStore((s) => s.set);
 
   const studio = useAppStore((s) => s.mode);
-  const chromaTier = useAppStore((s) => s.chromaFinal ?? s.chromaPreview);
+  const chromaTier = useAppStore((s) => currentChromaFinal(s) ?? s.chromaPreview);
   const chroma = useAppStore((s) => s.chroma);
   const tier = final ?? preview;
   const parts = useMemo(() => tier?.result.parts.map((p) => p.mesh), [tier]);
@@ -123,9 +122,10 @@ function ViewportArea() {
           bodies={chromaTier?.result.bodies ?? null}
           layers={chromaTier?.result.layers ?? null}
           grid={chromaTier?.result.grid ?? null}
+          whiteLayers={chromaTier?.result.whiteLayers}
           alphas={chromaTier?.alphas ?? null}
           params={chromaTier?.params ?? chroma}
-          mode={mode}
+          mode={mode === 'heatmap' ? 'shaded' : mode}
           light={light}
           onStats={onStats}
           className="absolute inset-0"

@@ -24,15 +24,12 @@ const transferChroma = (r: ChromaResult) =>
 const CHROMA_IMAGE_SIDE = 1536;
 
 const transferImage = (img: PreparedImage) =>
-  Comlink.transfer(
-    img,
-    [
-      ...[img.full, img.preview].flatMap((l) =>
-        l.alpha ? [l.data.buffer, l.alpha.buffer] : [l.data.buffer],
-      ),
-      ...(img.rgba ? [img.rgba.data.buffer] : []),
-    ],
-  );
+  Comlink.transfer(img, [
+    ...[img.full, img.preview].flatMap((l) =>
+      l.alpha ? [l.data.buffer, l.alpha.buffer] : [l.data.buffer],
+    ),
+    ...(img.rgba ? [img.rgba.data.buffer] : []),
+  ]);
 
 async function decodeRgba(bitmap: ImageBitmap, maxSide: number) {
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));

@@ -1,4 +1,4 @@
-import { useAppStore } from './store';
+import { currentChromaFinal, useAppStore } from './store';
 import { useServices } from './services';
 import { slicerHints } from './hints';
 import { Button, Notice, Section, Segmented, Slider, Toggle } from './controls';
@@ -173,16 +173,17 @@ export function ExportPanel() {
 
 export function ViewModePanel() {
   const mode = useAppStore((s) => s.renderMode);
+  const studio = useAppStore((s) => s.mode);
   const set = useAppStore((s) => s.set);
   return (
     <Segmented
       options={[
         { value: 'backlight', label: 'Backlit', title: 'Simulated LED behind the print' },
         { value: 'shaded', label: 'Shaded' },
-        { value: 'heatmap', label: 'Thickness' },
+        ...(studio === 'mono' ? [{ value: 'heatmap' as const, label: 'Thickness' }] : []),
         { value: 'wireframe', label: 'Wire' },
       ]}
-      value={mode}
+      value={studio === 'chroma' && mode === 'heatmap' ? 'shaded' : mode}
       onChange={(renderMode) => set({ renderMode })}
     />
   );
@@ -191,7 +192,7 @@ export function ViewModePanel() {
 export function ChromaExportPanel() {
   const { platform, pipeline } = useServices();
   const preview = useAppStore((s) => s.chromaPreview);
-  const final = useAppStore((s) => s.chromaFinal);
+  const final = useAppStore(currentChromaFinal);
   const previewBusy = useAppStore((s) => s.previewBusy);
   const finalBusy = useAppStore((s) => s.finalBusy);
   const exporting = useAppStore((s) => s.exporting);
@@ -262,7 +263,11 @@ export function ChromaExportPanel() {
       <Segmented
         label="Slicer"
         options={[
-          { value: 'bambu', label: 'Bambu / Orca', title: 'Extruder slots in model_settings.config' },
+          {
+            value: 'bambu',
+            label: 'Bambu / Orca',
+            title: 'Extruder slots in model_settings.config',
+          },
           { value: 'prusa', label: 'Prusa', title: 'Extruder volumes in Slic3r_PE_model.config' },
           { value: 'generic', label: 'Generic', title: 'One object per filament, display colours' },
         ]}
@@ -270,7 +275,11 @@ export function ChromaExportPanel() {
         onChange={(chromaVendor) => set({ chromaVendor })}
       />
       <div className="flex gap-2">
-        <Button onClick={() => void pipeline.refineChroma()} disabled={finalBusy} className="flex-1">
+        <Button
+          onClick={() => void pipeline.refineChroma()}
+          disabled={finalBusy}
+          className="flex-1"
+        >
           {finalBusy ? 'Refining…' : 'Refine now'}
         </Button>
         <Button
@@ -289,10 +298,18 @@ export function ChromaExportPanel() {
       >
         Export STL ZIP
       </Button>
+      <Button
+        onClick={() => void pipeline.exportSwap(platform)}
+        disabled={exporting || finalBusy}
+        title="One relief STL and manual filament changes"
+      >
+        Export single-extruder ZIP
+      </Button>
       <Notice error={error} notice={notice} />
       <p className="text-xs leading-relaxed text-ink-3">
         Prints face-down with the bodies stacked in one place; assign each body to its filament
-        extruder. Single-extruder printers need the swap mode (planned).
+        extruder. For a single extruder, the swap ZIP approximates colours with manual changes
+        between layers.
       </p>
     </Section>
   );

@@ -32,10 +32,11 @@ export function createWebPlatform(): PlatformAdapter {
 
     async saveFile(bytes, suggestedName, filter): Promise<SaveResult> {
       const w = window as WindowWithPicker;
-      if (w.showSaveFilePicker) {
+      if (w.showSaveFilePicker && navigator.userActivation?.isActive !== false) {
+        let handle: FileSystemFileHandle | undefined;
         try {
           // Called as a Window method: unbound calls throw "Illegal invocation".
-          const handle = await w.showSaveFilePicker({
+          handle = await w.showSaveFilePicker({
             suggestedName,
             types: [
               {
@@ -44,13 +45,15 @@ export function createWebPlatform(): PlatformAdapter {
               },
             ],
           });
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'AbortError') return { saved: false };
+          if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error;
+        }
+        if (handle) {
           const stream = await handle.createWritable();
           await stream.write(bytes as Uint8Array<ArrayBuffer>);
           await stream.close();
           return { saved: true };
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return { saved: false };
-          throw error;
         }
       }
       const url = URL.createObjectURL(
