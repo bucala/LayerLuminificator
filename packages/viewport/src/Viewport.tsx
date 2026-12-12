@@ -170,24 +170,36 @@ export function FitCamera({
   direction?: Vector3;
 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const fitAspect = useThree(({ size }) =>
+    size.width > 0 && size.height > 0 ? Math.min(1, size.width / size.height) : 1,
+  );
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
 
-  const fittedSize = useRef<number | null>(null);
+  const fitted = useRef<{ radius: number; aspect: number; distance: number } | null>(null);
 
   useEffect(() => {
     // Refit only when the model size changes noticeably, so rebuilding with new
     // tone settings (or swapping preview for final) keeps the user's camera.
-    const previous = fittedSize.current;
-    if (previous !== null && Math.abs(previous - radius) / radius < 0.05) return;
-    fittedSize.current = radius;
-    const distance = radius / Math.sin((camera.fov * Math.PI) / 360);
-    camera.position.copy(center).addScaledVector(direction, distance * 1.05);
+    const previous = fitted.current;
+    const refitModel = !previous || Math.abs(previous.radius - radius) / radius >= 0.05;
+    if (!refitModel && previous.aspect === fitAspect) return;
+    const fitRadius = refitModel ? radius : previous.radius;
+    const halfFov = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * fitAspect);
+    const distance = fitRadius / Math.sin(halfFov);
+    fitted.current = { radius: fitRadius, aspect: fitAspect, distance };
+    const orbit = controls.current;
+    if (refitModel || !orbit) {
+      camera.position.copy(center).addScaledVector(direction, distance * 1.05);
+      orbit?.target.copy(center);
+    } else {
+      camera.position.sub(orbit.target).multiplyScalar(distance / previous.distance);
+      camera.position.add(orbit.target);
+    }
     camera.near = Math.max(0.1, distance / 100);
     camera.far = distance * 20;
     camera.updateProjectionMatrix();
-    controls.current?.target.copy(center);
-    controls.current?.update();
-  }, [geometryKey, center, radius, camera, direction]);
+    orbit?.update();
+  }, [geometryKey, center, radius, camera, direction, fitAspect]);
 
   return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.12} />;
 }
