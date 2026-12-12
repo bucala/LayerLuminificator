@@ -4,6 +4,8 @@ Offline, cross-platform app for turning 2D images into watertight, 3D-printable 
 
 - Architecture and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Getting started and printing: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)
+- Changes since the previous checkpoint: [CHANGELOG.md](CHANGELOG.md)
+- Platform test results and remaining release checks: [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md)
 - Phase 0 spike results: [docs/phase0-spikes.md](docs/phase0-spikes.md)
 - Phase 1 implementation notes: [docs/phase1-notes.md](docs/phase1-notes.md)
 - Phase 2 implementation notes: [docs/phase2-notes.md](docs/phase2-notes.md)
@@ -22,7 +24,9 @@ send the file until you select a recipient in Android. Android runs one
 mesh worker by default, or up to two when the browser reports at least
 8 GB of device memory.
 
-**Status:** Core features are available. See [release verification](docs/RELEASE-CHECKLIST.md) for tested platforms and open gates, and the [roadmap](docs/ARCHITECTURE.md#4-phased-development-roadmap) for remaining features.
+**Large models:** above three million triangles, the viewer uses a coarse mesh if one fits. Export still uses the full mesh. This limits display complexity, not build memory.
+
+**Status:** The core lithophane and chromaphane workflows are implemented. Windows debug installers were built locally, and Android sharing was tested in an emulator. Linux packaging, production signing, and physical print validation are still pending. Phase 6 has started with keyboard access and large-model previews; the [roadmap](docs/ARCHITECTURE.md#4-phased-development-roadmap) lists the remaining work.
 
 ## Repository layout
 
