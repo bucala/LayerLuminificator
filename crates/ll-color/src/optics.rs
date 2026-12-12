@@ -73,10 +73,10 @@ impl Solver {
         // Each coordinate is free, at its lower bound, or at its upper bound.
         'faces: for mut state in 0..81 {
             let (mut free, mut upper) = (0, 0);
-            for i in 0..4 {
+            for (i, &limit) in p.limits.iter().enumerate() {
                 match state % 3 {
-                    0 if p.limits[i] > 0.0 => free |= 1 << i,
-                    2 if p.limits[i] > 0.0 => upper |= 1 << i,
+                    0 if limit > 0.0 => free |= 1 << i,
+                    2 if limit > 0.0 => upper |= 1 << i,
                     0 | 2 => continue 'faces,
                     _ => {}
                 }
