@@ -78,7 +78,7 @@ export function ProfilePanel() {
   };
 
   return (
-    <Section title="Printer & filament">
+    <Section title="Tlačiareň a filament">
       <label className="block text-xs text-ink-2">
         <span className="mb-1 block">Profile{modified ? ' (modified)' : ''}</span>
         <select
@@ -86,7 +86,7 @@ export function ProfilePanel() {
           value={profileId}
           onChange={(e) => selectProfile(e.target.value)}
         >
-          <optgroup label="Built-in">
+          <optgroup label="Vstavané">
             {BUILTIN_PROFILES.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -94,7 +94,7 @@ export function ProfilePanel() {
             ))}
           </optgroup>
           {custom.length > 0 && (
-            <optgroup label="My profiles">
+            <optgroup label="Moje profily">
               {custom.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -105,7 +105,7 @@ export function ProfilePanel() {
         </select>
       </label>
       <Slider
-        label="Transmission distance (TD)"
+        label="Vzdialenosť priepustnosti (TD)"
         value={tdMm}
         min={0.5}
         max={10}
@@ -115,13 +115,13 @@ export function ProfilePanel() {
         onChange={(v) => update((p) => ({ ...p, mapping: { ...p.mapping, tdMm: v } }))}
       />
       <Segmented
-        label="Nozzle"
+        label="Dýza"
         options={NOZZLES.map((n) => ({ value: n, label: `${n} mm` }))}
         value={NOZZLES.find((n) => Math.abs(n - printer.nozzleMm) < 1e-9) ?? printer.nozzleMm}
         onChange={(nozzleMm) => setPrinter({ nozzleMm })}
       />
       <Slider
-        label="Layer height"
+        label="Výška vrstvy"
         value={printer.layerHeightMm}
         min={0.04}
         max={0.32}
@@ -135,23 +135,23 @@ export function ProfilePanel() {
           type="text"
           value={name}
           maxLength={80}
-          placeholder="New profile name"
-          aria-label="New profile name"
+          placeholder="Názov nového profilu"
+          aria-label="Názov nového profilu"
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && saveAs()}
           className="min-w-0 flex-1 rounded-md border border-line bg-surface-1 px-2 py-1.5 text-xs text-ink-1 placeholder:text-ink-3"
         />
-        <Button onClick={saveAs} disabled={!name.trim()} title="Save these settings as a profile">
-          Save as
+        <Button onClick={saveAs} disabled={!name.trim()} title="Uložiť tieto nastavenia ako profil">
+          Uložiť ako
         </Button>
       </div>
       {isCustom && (
         <div className="flex gap-2">
           <Button onClick={overwrite} disabled={!modified} className="flex-1">
-            Update profile
+            Aktualizovať profil
           </Button>
           <Button onClick={remove} className="flex-1">
-            Delete profile
+            Odstrániť profil
           </Button>
         </div>
       )}
@@ -170,17 +170,17 @@ export function ProjectPanel() {
   const importing = useAppStore((s) => s.importing);
   const [savingLocal, setSavingLocal] = useState(false);
   return (
-    <Section title="Project">
+    <Section title="Projekt">
       <div className="flex gap-2">
         <Button
           onClick={() => void pipeline.openProject(platform)}
           disabled={importing}
           className="flex-1"
         >
-          Open project
+          Otvoriť projekt
         </Button>
         <Button onClick={() => void pipeline.saveProject(platform)} className="flex-1">
-          Save project
+          Uložiť projekt
         </Button>
       </div>
       {platform.projectStorage && (
@@ -191,7 +191,7 @@ export function ProjectPanel() {
               disabled={importing || savingLocal}
               className="flex-1"
             >
-              Open browser copy
+              Otvoriť kópiu z prehliadača
             </Button>
             <Button
               onClick={() => {
@@ -201,11 +201,11 @@ export function ProjectPanel() {
               disabled={importing || savingLocal}
               className="flex-1"
             >
-              Save browser copy
+              Uložiť kópiu do prehliadača
             </Button>
           </div>
           <p className="text-xs text-ink-3">
-            Saving replaces the previous browser copy. Download a project file for a backup.
+            Uložením prepíšeš predošlú kópiu. Ak chceš zálohu, stiahni súbor projektu.
           </p>
         </>
       )}

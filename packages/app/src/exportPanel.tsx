@@ -19,9 +19,9 @@ export function LightPanel() {
   const renderMode = useAppStore((s) => s.renderMode);
   const set = useAppStore((s) => s.set);
   return (
-    <Section title="Backlight preview">
+    <Section title="Náhľad podsvietenia">
       <Slider
-        label="Light temperature"
+        label="Teplota svetla"
         value={light.cct}
         min={2200}
         max={6500}
@@ -31,7 +31,7 @@ export function LightPanel() {
         onChange={(cct) => set({ light: { ...light, cct } })}
       />
       <Slider
-        label="Brightness"
+        label="Jas"
         value={light.intensity}
         min={0.5}
         max={3}
@@ -74,7 +74,7 @@ export function ExportPanel() {
     <Section title="Export">
       <dl className="space-y-1.5">
         <Row
-          label="Preview mesh"
+          label="Sieť náhľadu"
           value={
             preview
               ? `${preview.result.triangleCount.toLocaleString()} tris · ${ms(preview.roundTripMs)}`
@@ -84,7 +84,7 @@ export function ExportPanel() {
           }
         />
         <Row
-          label="Full mesh"
+          label="Plná sieť"
           value={
             final
               ? `${final.result.triangleCount.toLocaleString()} tris · ${ms(final.roundTripMs)}`
@@ -98,14 +98,14 @@ export function ExportPanel() {
         {final && (
           <>
             <Row
-              label="Build (image · mesh)"
+              label="Výpočet (obrázok · sieť)"
               value={`${ms(final.result.timings.imageMs)} · ${ms(final.result.timings.meshMs)}`}
             />
             <Row
-              label="Validation"
+              label="Kontrola siete"
               value={v ? (v.isWatertight ? `watertight · genus ${v.genus ?? '–'}` : 'FAILED') : '–'}
             />
-            {v && <Row label="Volume" value={`${(v.signedVolume / 1000).toFixed(1)} cm³`} />}
+            {v && <Row label="Objem" value={`${(v.signedVolume / 1000).toFixed(1)} cm³`} />}
             {parts.map((part) => (
               <Row
                 key={part.name}
@@ -116,7 +116,7 @@ export function ExportPanel() {
               />
             ))}
             <Row
-              label="Size"
+              label="Rozmery"
               value={(() => {
                 const { min, max } = final.bounds;
                 const d = (a: 0 | 1 | 2) => (max[a] - min[a]).toFixed(1);
@@ -127,12 +127,12 @@ export function ExportPanel() {
         )}
       </dl>
       <Toggle
-        label="Refine automatically when edits settle"
+        label="Automaticky spresniť po úpravách"
         checked={autoRefine}
         onChange={(on) => set({ autoRefine: on })}
       />
       <Segmented
-        label="File format"
+        label="Formát súboru"
         options={[
           { value: '3mf', label: '3MF', title: 'Compact, millimetre units; all current slicers' },
           { value: 'stl', label: 'STL', title: 'Binary STL; works everywhere' },
@@ -142,7 +142,7 @@ export function ExportPanel() {
       />
       <div className="flex gap-2">
         <Button onClick={() => void pipeline.refine()} disabled={finalBusy} className="flex-1">
-          {finalBusy ? 'Refining…' : 'Refine now'}
+          {finalBusy ? 'Refining…' : 'Spresniť teraz'}
         </Button>
         <Button
           primary
@@ -150,7 +150,7 @@ export function ExportPanel() {
           disabled={exporting || finalBusy}
           className="flex-1"
         >
-          {exporting ? 'Exporting…' : exportLabel}
+          {exporting ? 'Exportuje sa…' : exportLabel}
         </Button>
       </div>
       {platform.shareFile && (
@@ -164,7 +164,9 @@ export function ExportPanel() {
       <Notice error={error} notice={notice} />
       {hints.length > 0 && (
         <details className="text-xs">
-          <summary className="cursor-pointer text-ink-2 hover:text-ink-1">Slicer settings</summary>
+          <summary className="cursor-pointer text-ink-2 hover:text-ink-1">
+            Nastavenia slicera
+          </summary>
           <dl className="mt-2 space-y-1.5">
             {hints.map((h) => (
               <div key={h.label} className="flex justify-between gap-3">
@@ -185,13 +187,13 @@ export function ViewModePanel() {
   const set = useAppStore((s) => s.set);
   return (
     <Segmented
-      label="Preview display"
+      label="Zobrazenie náhľadu"
       hideLabel
       options={[
-        { value: 'backlight', label: 'Backlit', title: 'Simulated LED behind the print' },
-        { value: 'shaded', label: 'Shaded' },
-        ...(studio === 'mono' ? [{ value: 'heatmap' as const, label: 'Thickness' }] : []),
-        { value: 'wireframe', label: 'Wire' },
+        { value: 'backlight', label: 'Podsvit', title: 'Simulated LED behind the print' },
+        { value: 'shaded', label: 'Tieňovanie' },
+        ...(studio === 'mono' ? [{ value: 'heatmap' as const, label: 'Hrúbka' }] : []),
+        { value: 'wireframe', label: 'Drôty' },
       ]}
       value={studio === 'chroma' && mode === 'heatmap' ? 'shaded' : mode}
       onChange={(renderMode) => set({ renderMode })}
@@ -220,7 +222,7 @@ export function ChromaExportPanel() {
     <Section title="Export">
       <dl className="space-y-1.5">
         <Row
-          label="Preview bodies"
+          label="Telesá náhľadu"
           value={
             preview
               ? `${totalTris(preview).toLocaleString()} tris · ${ms(preview.roundTripMs)}`
@@ -230,7 +232,7 @@ export function ChromaExportPanel() {
           }
         />
         <Row
-          label="Full bodies"
+          label="Plné telesá"
           value={
             final
               ? `${totalTris(final).toLocaleString()} tris · ${ms(final.roundTripMs)}`
@@ -244,7 +246,7 @@ export function ChromaExportPanel() {
         {final && (
           <>
             <Row
-              label="Build (image · solve · mesh)"
+              label="Výpočet (obrázok · farby · sieť)"
               value={`${ms(final.result.timings.imageMs)} · ${ms(final.result.timings.solveMs)} · ${ms(final.result.timings.meshMs)}`}
             />
             {final.result.bodies.map((b) => (
@@ -266,7 +268,7 @@ export function ChromaExportPanel() {
         )}
       </dl>
       <Toggle
-        label="Refine automatically when edits settle"
+        label="Automaticky spresniť po úpravách"
         checked={autoRefine}
         onChange={(on) => set({ autoRefine: on })}
       />
@@ -279,7 +281,11 @@ export function ChromaExportPanel() {
             title: 'Extruder slots in model_settings.config',
           },
           { value: 'prusa', label: 'Prusa', title: 'Extruder volumes in Slic3r_PE_model.config' },
-          { value: 'generic', label: 'Generic', title: 'One object per filament, display colours' },
+          {
+            value: 'generic',
+            label: 'Všeobecný',
+            title: 'One object per filament, display colours',
+          },
         ]}
         value={vendor}
         onChange={(chromaVendor) => set({ chromaVendor })}
@@ -290,7 +296,7 @@ export function ChromaExportPanel() {
           disabled={finalBusy}
           className="flex-1"
         >
-          {finalBusy ? 'Refining…' : 'Refine now'}
+          {finalBusy ? 'Refining…' : 'Spresniť teraz'}
         </Button>
         <Button
           primary
@@ -298,7 +304,7 @@ export function ChromaExportPanel() {
           disabled={exporting || finalBusy}
           className="flex-1"
         >
-          {exporting ? 'Exporting…' : 'Export 3MF'}
+          {exporting ? 'Exportuje sa…' : 'Export 3MF'}
         </Button>
       </div>
       <Button
@@ -315,14 +321,14 @@ export function ChromaExportPanel() {
             disabled={exporting || finalBusy}
             className="flex-1"
           >
-            Share 3MF
+            Zdieľať 3MF
           </Button>
           <Button
             onClick={() => void pipeline.exportChroma(platform, 'stl', true)}
             disabled={exporting || finalBusy}
             className="flex-1"
           >
-            Share STL ZIP
+            Zdieľať STL ZIP
           </Button>
         </div>
       )}
@@ -331,7 +337,7 @@ export function ChromaExportPanel() {
         disabled={exporting || finalBusy}
         title="One relief STL and manual filament changes"
       >
-        Export single-extruder ZIP
+        Exportovať ZIP pre jeden extrudér
       </Button>
       <Notice error={error} notice={notice} />
       <p className="text-xs leading-relaxed text-ink-3">

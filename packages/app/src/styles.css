@@ -19,13 +19,16 @@
 }
 
 html,
-body,
-#root {
+body {
   height: 100%;
+  overflow: clip;
 }
 
 /* Keep content out of the status/navigation bars on edge-to-edge mobile WebViews. */
 #root {
+  position: fixed;
+  inset: 0;
+  overflow: clip;
   box-sizing: border-box;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
@@ -41,4 +44,21 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+[data-theme='light'] {
+  --color-surface-0: #f7f8fa;
+  --color-surface-1: #eef1f4;
+  --color-surface-2: #e1e7ec;
+  --color-line: #a4aeb9;
+  --color-ink-1: #151c24;
+  --color-ink-2: #354353;
+  --color-ink-3: #465669;
+  --color-accent: #21645e;
+  --color-ok: #28623a;
+  --color-danger: #9c382d;
+}
+
+[data-theme='light'] body {
+  color-scheme: light;
 }

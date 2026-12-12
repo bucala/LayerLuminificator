@@ -24,6 +24,23 @@ export interface AppProps {
 export function App({ platform, engine, headerAction }: AppProps) {
   const pipeline = useMemo(() => new BuildPipeline(engine), [engine]);
   const [sheet, setSheet] = useState<'edit' | 'output' | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('ll-appearance') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.lang = 'sk';
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('ll-appearance', theme);
+    } catch {
+      // The appearance still applies if storage is unavailable.
+    }
+  }, [theme]);
 
   useEffect(() => {
     const startup = new AbortController();
@@ -67,6 +84,30 @@ export function App({ platform, engine, headerAction }: AppProps) {
             LayerLuminificator
           </h1>
           {headerAction}
+          <details className="relative z-20 shrink-0">
+            <summary
+              className="cursor-pointer rounded px-1 text-sm"
+              title="Nastavenia aplikácie"
+              aria-label="Nastavenia aplikácie"
+            >
+              ⚙
+            </summary>
+            <div className="absolute right-0 mt-2 w-48 rounded border border-line bg-surface-1 p-3 shadow-lg">
+              <label className="block text-sm">
+                Vzhľad aplikácie
+                <select
+                  className="mt-1 block w-full rounded border border-line bg-surface-2 p-1"
+                  value={theme}
+                  onChange={(event) =>
+                    setTheme(event.currentTarget.value === 'light' ? 'light' : 'dark')
+                  }
+                >
+                  <option value="dark">Tmavý</option>
+                  <option value="light">Svetlý</option>
+                </select>
+              </label>
+            </div>
+          </details>
           <div className="w-72 max-w-[55vw] shrink-0">
             <ViewModePanel />
           </div>
@@ -74,23 +115,23 @@ export function App({ platform, engine, headerAction }: AppProps) {
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <aside
             id="edit-controls"
-            aria-label="Picture and model settings"
+            aria-label="Nastavenia obrázka a modelu"
             className={`${sheet === 'edit' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line bg-surface-0 lg:order-1 lg:block lg:max-h-none lg:w-80 lg:border-r`}
           >
             <ImagePanel />
             <ModeSwitch />
           </aside>
-          <main className="order-1 min-h-0 min-w-0 flex-1 lg:order-2">
+          <main className="order-1 min-h-0 min-w-0 flex-1 overflow-clip lg:order-2">
             <ViewportArea />
           </main>
           <nav
-            aria-label="Preview controls"
+            aria-label="Ovládanie náhľadu"
             className="order-2 flex shrink-0 gap-2 border-t border-line bg-surface-1 px-3 py-1 lg:hidden"
           >
             {(
               [
-                ['edit', 'Edit'],
-                ['output', 'Print & export'],
+                ['edit', 'Úpravy'],
+                ['output', 'Tlač a export'],
               ] as const
             ).map(([panel, label]) => (
               <button
@@ -107,7 +148,7 @@ export function App({ platform, engine, headerAction }: AppProps) {
           </nav>
           <aside
             id="output-controls"
-            aria-label="Project and print settings"
+            aria-label="Nastavenia projektu a tlače"
             className={`${sheet === 'output' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line bg-surface-0 lg:block lg:max-h-none lg:w-80 lg:border-l`}
           >
             <ProjectPanel />
@@ -188,10 +229,10 @@ function ViewportArea() {
         <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-xs">
           <ViewportLimit limited={chromaLimited} hasPreview={chromaTier !== null} />
           {finalBusy && (
-            <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">Building full mesh…</div>
+            <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">Vytvára sa plná sieť…</div>
           )}
           {!finalBusy && previewBusy && (
-            <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">Preview…</div>
+            <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">Náhľad…</div>
           )}
         </div>
       </div>
@@ -217,14 +258,14 @@ function ViewportArea() {
       <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-xs">
         <ViewportLimit limited={limited} hasPreview={tier !== null} />
         {finalBusy && (
-          <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">Building full mesh…</div>
+          <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">Vytvára sa plná sieť…</div>
         )}
         {!finalBusy && previewBusy && (
-          <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">Preview…</div>
+          <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">Náhľad…</div>
         )}
         {!limited && !final && !finalBusy && preview && (
           <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">
-            Coarse preview ({preview.result.triangleCount.toLocaleString()} tris)
+            Hrubý náhľad ({preview.result.triangleCount.toLocaleString()} tris)
           </div>
         )}
       </div>
@@ -237,7 +278,9 @@ function ViewportLimit({ limited, hasPreview }: { limited: boolean; hasPreview: 
     <div role="status" className="empty:absolute">
       {limited && (
         <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">
-          {hasPreview ? 'Coarse preview · full detail for export' : 'Mesh too large to display'}
+          {hasPreview
+            ? 'Hrubý náhľad · export v plnom rozlíšení'
+            : 'Sieť je príliš veľká na zobrazenie'}
         </div>
       )}
     </div>

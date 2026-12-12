@@ -152,11 +152,11 @@ export function CalibrationPanel() {
       });
       return { ...p, filaments };
     });
-    set({ notice: 'Applied the calibrated absorption values to C, M, Y and K.' });
+    set({ notice: 'Kalibrované hodnoty absorpcie boli použité pre C, M, Y a K.' });
   };
 
   return (
-    <Section title="Calibration wizard">
+    <Section title="Sprievodca kalibráciou">
       <p className="text-xs leading-relaxed text-ink-3">
         Print the step wedge (steps of {WEDGE_STEPS.join(', ')} layers at{' '}
         {chroma.layerHeightMm.toFixed(2)} mm, face-down, one multi-material print), photograph it on
@@ -175,10 +175,10 @@ export function CalibrationPanel() {
           disabled={exporting}
           className="flex-1"
         >
-          Wedge STL ZIP
+          STL ZIP kalibračného klinu
         </Button>
       </div>
-      <Button onClick={() => void importPhoto()}>Import wedge photo…</Button>
+      <Button onClick={() => void importPhoto()}>Importovať fotku klinu…</Button>
       {photoSize && (
         <>
           <canvas
@@ -210,7 +210,7 @@ export function CalibrationPanel() {
             }}
           />
           <p className="text-xs text-ink-3">
-            Drag a rectangle around the whole wedge (cyan row on top, steps left to right).
+            Označ celý klin obdĺžnikom. Azúrový riadok má byť hore, stupne zľava doprava.
           </p>
         </>
       )}
@@ -228,7 +228,7 @@ export function CalibrationPanel() {
             ))}
           </dl>
           <Button primary onClick={apply}>
-            Apply calibration
+            Použiť kalibráciu
           </Button>
         </>
       )}

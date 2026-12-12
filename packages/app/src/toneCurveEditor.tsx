@@ -102,14 +102,14 @@ export function ToneCurveEditor({
   return (
     <div>
       <div className="mb-1 flex items-baseline justify-between text-xs">
-        <span className="text-ink-2">Tone curve</span>
+        <span className="text-ink-2">Tónová krivka</span>
         <button
           type="button"
           className="text-ink-3 hover:text-ink-1 disabled:opacity-40"
           disabled={curve.length === 0}
           onClick={() => onChange([])}
         >
-          Reset
+          Obnoviť
         </button>
       </div>
       <svg

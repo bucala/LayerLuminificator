@@ -133,7 +133,7 @@ export class BuildPipeline {
       (signal.aborted || this.#store.getState().image || this.#store.getState().importing)
     )
       return;
-    this.#setImage('Sample picture', prepared, null);
+    this.#setImage('Ukážkový obrázok', prepared, null);
   }
 
   async importBytes(name: string, bytes: Uint8Array): Promise<void> {
@@ -211,13 +211,13 @@ export class BuildPipeline {
       const bytes = await this.#engine.packArchive(entries);
       if (local && platform.projectStorage) {
         await platform.projectStorage.write(bytes);
-        s.set({ notice: 'Saved browser copy' });
+        s.set({ notice: 'Kópia uložená do prehliadača' });
         return;
       }
       const file = `${safeBase(s.image?.name ?? 'lithophane', 'lithophane')}.llproj`;
       const saved = await platform.saveFile(bytes, file, PROJECT_FILTER);
       if (saved.saved)
-        this.#store.getState().set({ notice: `Saved project ${saved.path ?? file}` });
+        this.#store.getState().set({ notice: `Projekt uložený: ${saved.path ?? file}` });
     } catch (error) {
       this.#store.getState().set({ error: `Could not save the project: ${message(error)}` });
     }
@@ -234,7 +234,7 @@ export class BuildPipeline {
     try {
       const file = await platform.projectStorage?.read();
       if (file) await this.openProjectBytes(file.name, file.bytes);
-      else set({ notice: 'No browser copy has been saved yet' });
+      else set({ notice: 'V prehliadači zatiaľ nie je uložená kópia' });
     } catch (error) {
       set({ error: `Could not read the browser copy: ${message(error)}` });
     } finally {
@@ -248,7 +248,7 @@ export class BuildPipeline {
     try {
       const entries = await this.#engine.unpackArchive(bytes);
       const docEntry = entries.find((e) => e.name === PROJECT_DOCUMENT);
-      if (!docEntry) throw new Error('the archive has no project.json');
+      if (!docEntry) throw new Error('v archíve chýba project.json');
       const doc = migrateProject(JSON.parse(new TextDecoder().decode(docEntry.data)));
       if (doc.image) {
         const path = doc.image.path;
@@ -284,7 +284,7 @@ export class BuildPipeline {
         chroma: doc.chroma,
       });
       // Separate update: the parameter change above clears notices.
-      s.set({ notice: `Opened project ${name}` });
+      s.set({ notice: `Projekt otvorený: ${name}` });
     } catch (error) {
       set({ error: `Could not open ${name}: ${message(error)}` });
     } finally {
@@ -459,7 +459,7 @@ export class BuildPipeline {
       }
       await this.#deliverMesh(platform, file, bytes, filter, share);
     } catch (error) {
-      set({ error: `Export failed: ${message(error)}` });
+      set({ error: `Export zlyhal: ${message(error)}` });
     } finally {
       set({ exporting: false });
     }
@@ -609,7 +609,7 @@ export class BuildPipeline {
       }
       await this.#deliverMesh(platform, file, bytes, filter, share);
     } catch (error) {
-      set({ error: `Export failed: ${message(error)}` });
+      set({ error: `Export zlyhal: ${message(error)}` });
     } finally {
       set({ exporting: false });
     }
@@ -622,7 +622,8 @@ export class BuildPipeline {
     share: boolean,
   ): Promise<void> {
     if (share) {
-      if (!platform.shareFile) throw new Error('File sharing is not available on this platform');
+      if (!platform.shareFile)
+        throw new Error('Zdieľanie súborov nie je na tejto platforme dostupné');
       await platform.shareFile(bytes, file);
       return;
     }
@@ -685,7 +686,7 @@ export class BuildPipeline {
       const saved = await platform.saveFile(bytes, file, ZIP_FILTER);
       if (saved.saved) set({ notice: `Saved ${saved.path ?? file}` });
     } catch (error) {
-      set({ error: `Export failed: ${message(error)}` });
+      set({ error: `Export zlyhal: ${message(error)}` });
     } finally {
       set({ exporting: false });
     }
@@ -745,7 +746,7 @@ export class BuildPipeline {
       const saved = await platform.saveFile(bytes, file, filter);
       if (saved.saved) set({ notice: `Saved ${saved.path ?? file}` });
     } catch (error) {
-      set({ error: `Export failed: ${message(error)}` });
+      set({ error: `Export zlyhal: ${message(error)}` });
     } finally {
       set({ exporting: false });
     }

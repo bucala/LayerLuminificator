@@ -77,17 +77,17 @@ export function ShapePanel() {
     update((p) => (p.shape.kind === 'lightBox' ? { ...p, shape: { ...p.shape, ...patch } } : p));
 
   return (
-    <Section title="Shape">
+    <Section title="Tvar">
       <Segmented
-        label="Shape"
+        label="Tvar"
         hideLabel
         options={[
-          { value: 'flat', label: 'Flat' },
-          { value: 'curved', label: 'Curved' },
-          { value: 'lampshade', label: 'Lampshade' },
-          { value: 'nightLight', label: 'Night light' },
-          { value: 'lightBox', label: 'Light box' },
-          { value: 'sphere', label: 'Sphere' },
+          { value: 'flat', label: 'Plochý' },
+          { value: 'curved', label: 'Zakrivený' },
+          { value: 'lampshade', label: 'Tienidlo' },
+          { value: 'nightLight', label: 'Nočné svetlo' },
+          { value: 'lightBox', label: 'Svetelný box' },
+          { value: 'sphere', label: 'Guľa' },
         ]}
         value={kind}
         onChange={setKind}
@@ -95,7 +95,7 @@ export function ShapePanel() {
       {sphere && (
         <>
           <Slider
-            label="Sphere diameter"
+            label="Priemer gule"
             value={sphere.diameterMm}
             min={40}
             max={250}
@@ -104,7 +104,7 @@ export function ShapePanel() {
             onChange={(diameterMm) => setSphere({ diameterMm })}
           />
           <Slider
-            label="Bottom opening"
+            label="Spodný otvor"
             value={sphere.openingDeg}
             min={10}
             max={90}
@@ -113,18 +113,22 @@ export function ShapePanel() {
             onChange={(openingDeg) => setSphere({ openingDeg })}
           />
           <Toggle
-            label="Relief inside (smooth outer surface)"
+            label="Reliéf dovnútra (hladký vonkajší povrch)"
             checked={sphere.reliefInside}
             onChange={(reliefInside) => setSphere({ reliefInside })}
           />
           <Segmented
-            label="Collar"
+            label="Objímka"
             options={[
-              { value: 'none', label: 'None', title: 'Open bottom' },
+              { value: 'none', label: 'Žiadne', title: 'Otvorené dno' },
               { value: 'e14', label: 'E14', title: `${FITTING_HOLE_MM.e14} mm hole` },
               { value: 'e27', label: 'E27', title: `${FITTING_HOLE_MM.e27} mm hole` },
-              { value: 'puck', label: 'Puck', title: 'Sits over a round LED puck light' },
-              { value: 'custom', label: 'Custom' },
+              {
+                value: 'puck',
+                label: 'Okrúhle LED svetlo',
+                title: 'Nasadzuje sa na okrúhle LED svetlo',
+              },
+              { value: 'custom', label: 'Vlastné' },
             ]}
             value={sphere.collar.kind}
             onChange={(kind) =>
@@ -140,7 +144,7 @@ export function ShapePanel() {
           />
           {sphere.collar.kind === 'puck' && (
             <Slider
-              label="Puck light diameter"
+              label="Priemer LED svetla"
               value={sphere.collar.diameterMm}
               min={30}
               max={120}
@@ -151,7 +155,7 @@ export function ShapePanel() {
           )}
           {sphere.collar.kind === 'custom' && (
             <Slider
-              label="Collar hole diameter"
+              label="Priemer otvoru objímky"
               value={sphere.collar.holeDiameterMm}
               min={10}
               max={120}
@@ -167,7 +171,7 @@ export function ShapePanel() {
       {sphere ? null : shade ? (
         <>
           <Slider
-            label="Top diameter"
+            label="Horný priemer"
             value={shade.topDiameterMm}
             min={30}
             max={250}
@@ -176,7 +180,7 @@ export function ShapePanel() {
             onChange={(topDiameterMm) => setShade({ topDiameterMm })}
           />
           <Slider
-            label="Bottom diameter"
+            label="Spodný priemer"
             value={shade.bottomDiameterMm}
             min={30}
             max={250}
@@ -185,14 +189,14 @@ export function ShapePanel() {
             onChange={(bottomDiameterMm) => setShade({ bottomDiameterMm })}
           />
           <Toggle
-            label="Relief inside (smooth outer surface)"
+            label="Reliéf dovnútra (hladký vonkajší povrch)"
             checked={shade.reliefInside}
             onChange={(reliefInside) => setShade({ reliefInside })}
           />
         </>
       ) : (
         <Slider
-          label="Width"
+          label="Šírka"
           value={params.widthMm}
           min={20}
           max={300}
@@ -203,7 +207,7 @@ export function ShapePanel() {
       )}
       <Slider
         label={
-          sphere ? 'Picture height (from sphere)' : autoHeight ? 'Height (from crop)' : 'Height'
+          sphere ? 'Picture height (from sphere)' : autoHeight ? 'Výška (podľa výrezu)' : 'Výška'
         }
         value={params.heightMm}
         min={20}
@@ -214,10 +218,10 @@ export function ShapePanel() {
         onChange={(heightMm) => update((p) => ({ ...p, heightMm }))}
       />
       {!sphere && (
-        <Toggle label="Fit height to picture" checked={autoHeight} onChange={setAutoHeight} />
+        <Toggle label="Prispôsobiť výšku obrázku" checked={autoHeight} onChange={setAutoHeight} />
       )}
       <Slider
-        label="Resolution (pitch)"
+        label="Rozlíšenie (rozstup)"
         value={params.pitch}
         min={0.08}
         max={0.3}
@@ -228,10 +232,10 @@ export function ShapePanel() {
       />
       {params.shape.kind === 'flat' && (
         <Segmented
-          label="Print orientation"
+          label="Orientácia tlače"
           options={[
-            { value: 'upright', label: 'Upright', title: 'Recommended: best detail' },
-            { value: 'lying', label: 'Lying' },
+            { value: 'upright', label: 'Zvislo', title: 'Odporúčané: najlepšie detaily' },
+            { value: 'lying', label: 'Ležato' },
           ]}
           value={params.shape.orientation}
           onChange={(orientation) =>
@@ -241,7 +245,7 @@ export function ShapePanel() {
       )}
       {params.shape.kind === 'curved' && (
         <Slider
-          label="Arc angle"
+          label="Uhol oblúka"
           value={params.shape.arcDeg}
           min={30}
           max={180}
@@ -253,12 +257,12 @@ export function ShapePanel() {
       {shade && (
         <>
           <Segmented
-            label="Lamp spider (separate part)"
+            label="Držiak tienidla (samostatný diel)"
             options={[
-              { value: 'none', label: 'None' },
+              { value: 'none', label: 'Žiadne' },
               { value: 'e14', label: 'E14', title: `${FITTING_HOLE_MM.e14} mm hub hole` },
               { value: 'e27', label: 'E27', title: `${FITTING_HOLE_MM.e27} mm hub hole` },
-              { value: 'custom', label: 'Custom' },
+              { value: 'custom', label: 'Vlastné' },
             ]}
             value={shade.spider.kind}
             onChange={(kind) =>
@@ -276,7 +280,7 @@ export function ShapePanel() {
           />
           {shade.spider.kind === 'custom' && (
             <Slider
-              label="Hub hole diameter"
+              label="Priemer stredového otvoru"
               value={shade.spider.holeDiameterMm}
               min={10}
               max={60}
@@ -289,7 +293,7 @@ export function ShapePanel() {
           )}
           {shade.spider.kind !== 'none' && (
             <Slider
-              label="Spokes"
+              label="Ramená"
               value={shade.spider.spokes}
               min={3}
               max={6}
@@ -302,16 +306,16 @@ export function ShapePanel() {
       {box && (
         <>
           <Segmented
-            label="Housing"
+            label="Kryt"
             options={[
-              { value: 5, label: '5-sided', title: 'Closed box with a lid' },
-              { value: 4, label: '4-sided', title: 'Open top' },
+              { value: 5, label: 'Päťstenný', title: 'Uzavretý box s vekom' },
+              { value: 4, label: 'Štvorstenný', title: 'Otvorený vrch' },
             ]}
             value={box.sides}
             onChange={(sides) => setBox({ sides })}
           />
           <Slider
-            label="Box depth"
+            label="Hĺbka boxu"
             value={box.depthMm}
             min={25}
             max={120}
@@ -320,7 +324,7 @@ export function ShapePanel() {
             onChange={(depthMm) => setBox({ depthMm })}
           />
           <Slider
-            label="Wall thickness"
+            label="Hrúbka steny"
             value={box.wallMm}
             min={1.6}
             max={4}
@@ -330,12 +334,12 @@ export function ShapePanel() {
             onChange={(wallMm) => setBox({ wallMm })}
           />
           <Toggle
-            label="LED strip channel and cable notch"
+            label="Drážka na LED pás a výrez na kábel"
             checked={box.ledChannel}
             onChange={(ledChannel) => setBox({ ledChannel })}
           />
           <Toggle
-            label="Diffuser plate behind the picture"
+            label="Difúzna doska za obrázkom"
             checked={box.diffuser}
             onChange={(diffuser) => setBox({ diffuser })}
           />
@@ -344,7 +348,7 @@ export function ShapePanel() {
       {night && (
         <>
           <Slider
-            label="Panel curve (0 = flat)"
+            label="Zakrivenie panela (0 = plochý)"
             value={night.arcDeg}
             min={0}
             max={120}
@@ -353,7 +357,7 @@ export function ShapePanel() {
             onChange={(arcDeg) => setNight({ arcDeg: arcDeg < 5 ? 0 : arcDeg })}
           />
           <Slider
-            label="Clip tab width"
+            label="Šírka západky"
             value={night.tabWidthMm}
             min={0}
             max={60}
@@ -362,7 +366,7 @@ export function ShapePanel() {
             onChange={(tabWidthMm) => setNight({ tabWidthMm })}
           />
           <Slider
-            label="Clip tab height"
+            label="Výška západky"
             value={night.tabHeightMm}
             min={0}
             max={30}
@@ -374,7 +378,7 @@ export function ShapePanel() {
       )}
       <Slider
         label={
-          shade ? 'Ring height (top and bottom)' : sphere ? 'Top cap and rim band' : 'Frame width'
+          shade ? 'Ring height (top and bottom)' : sphere ? 'Top cap and rim band' : 'Šírka rámu'
         }
         value={params.border.widthMm}
         min={0}
@@ -386,9 +390,9 @@ export function ShapePanel() {
       {!shade && !box && !sphere && !cutout && (
         <>
           <Segmented
-            label="Hanging holes"
+            label="Otvory na zavesenie"
             options={[
-              { value: 0, label: 'None' },
+              { value: 0, label: 'Žiadne' },
               { value: 1, label: '1' },
               { value: 2, label: '2' },
             ]}
@@ -397,7 +401,7 @@ export function ShapePanel() {
           />
           {params.holes.count > 0 && (
             <Slider
-              label="Hole diameter"
+              label="Priemer otvoru"
               value={params.holes.diameterMm}
               min={2}
               max={8}
@@ -409,7 +413,7 @@ export function ShapePanel() {
             />
           )}
           <Slider
-            label="Stand base"
+            label="Podstavec"
             value={params.base.heightMm}
             min={0}
             max={15}
@@ -420,7 +424,7 @@ export function ShapePanel() {
         </>
       )}
       <Slider
-        label="Min thickness (brightest)"
+        label="Min. hrúbka (najsvetlejšie)"
         value={params.mapping.tMin}
         min={0.3}
         max={1.5}
@@ -430,7 +434,7 @@ export function ShapePanel() {
         onChange={(tMin) => update((p) => ({ ...p, mapping: { ...p.mapping, tMin } }))}
       />
       <Slider
-        label="Max thickness (darkest)"
+        label="Max. hrúbka (najtmavšie)"
         value={params.mapping.tMax}
         min={1}
         max={6}
@@ -439,10 +443,10 @@ export function ShapePanel() {
         onChange={(tMax) => update((p) => ({ ...p, mapping: { ...p.mapping, tMax } }))}
       />
       <Segmented
-        label="Thickness mapping"
+        label="Mapovanie hrúbky"
         options={[
-          { value: 'beerLambert', label: 'Beer–Lambert', title: 'Recommended: even brightness' },
-          { value: 'linear', label: 'Linear' },
+          { value: 'beerLambert', label: 'Beer–Lambert', title: 'Odporúčané: rovnomerný jas' },
+          { value: 'linear', label: 'Lineárne' },
         ]}
         value={params.mapping.mode}
         onChange={(mode) => update((p) => ({ ...p, mapping: { ...p.mapping, mode } }))}

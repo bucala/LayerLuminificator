@@ -42,7 +42,7 @@ export function InstallButton() {
         void deferred.prompt().catch(() => setFailed(true));
       }}
     >
-      Install app
+      Nainštalovať aplikáciu
     </button>
   );
 }

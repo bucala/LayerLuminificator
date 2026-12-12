@@ -37,19 +37,23 @@ export function OutlinePanel() {
     update((p) => ({ ...p, outline: { ...p.outline, ...change } as Outline }));
 
   const options: Array<{ value: OutlineKind; label: string; title?: string }> = [
-    { value: 'rect', label: 'Rectangle' },
-    { value: 'ellipse', label: 'Oval' },
-    { value: 'heart', label: 'Heart' },
-    { value: 'luminance', label: 'Silhouette', title: 'Trace the picture by brightness' },
+    { value: 'rect', label: 'Obdĺžnik' },
+    { value: 'ellipse', label: 'Ovál' },
+    { value: 'heart', label: 'Srdce' },
+    { value: 'luminance', label: 'Silueta', title: 'Vytvoriť obrys podľa jasu obrázka' },
   ];
   if (hasAlpha || outline.kind === 'alpha') {
-    options.push({ value: 'alpha', label: 'Cutout', title: 'Follow the picture transparency' });
+    options.push({
+      value: 'alpha',
+      label: 'Výrez',
+      title: 'Vytvoriť obrys podľa priehľadnosti obrázka',
+    });
   }
 
   return (
-    <Section title="Outline">
+    <Section title="Obrys">
       <Segmented
-        label="Outline"
+        label="Obrys"
         hideLabel
         options={options}
         value={outline.kind}
@@ -58,7 +62,7 @@ export function OutlinePanel() {
       {outline.kind === 'luminance' && (
         <>
           <Slider
-            label="Brightness threshold"
+            label="Prah jasu"
             value={outline.threshold}
             min={0.02}
             max={0.98}
@@ -67,7 +71,7 @@ export function OutlinePanel() {
             onChange={(threshold) => patch({ threshold })}
           />
           <Toggle
-            label="Keep the dark parts (off keeps the bright parts)"
+            label="Zachovať tmavé časti (inak svetlé)"
             checked={outline.keepDark}
             onChange={(keepDark) => patch({ keepDark })}
           />
@@ -75,7 +79,7 @@ export function OutlinePanel() {
       )}
       {outline.kind === 'alpha' && (
         <Slider
-          label="Opacity threshold"
+          label="Prah nepriehľadnosti"
           value={outline.threshold}
           min={0.02}
           max={0.98}
@@ -86,7 +90,7 @@ export function OutlinePanel() {
       )}
       {(outline.kind === 'luminance' || outline.kind === 'alpha') && (
         <Slider
-          label="Outline smoothing"
+          label="Vyhladenie obrysu"
           value={outline.smoothingMm}
           min={0}
           max={3}

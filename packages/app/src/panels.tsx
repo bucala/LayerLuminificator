@@ -37,11 +37,11 @@ export function DiagnosticsPanel() {
   const stats = useAppStore((s) => s.viewportStats);
   const { engine } = useServices();
   return (
-    <Section title="Environment">
+    <Section title="Prostredie">
       <dl className="space-y-1.5 text-xs">
-        <Row label="Engine" value={d ? `v${d.engineVersion}` : '…'} />
-        <Row label="Workers" value={engine.poolSize} />
-        <Row label="CPU threads" value={d?.hardwareConcurrency ?? '…'} />
+        <Row label="Výpočtové jadro" value={d ? `v${d.engineVersion}` : '…'} />
+        <Row label="Pracovníci" value={engine.poolSize} />
+        <Row label="Vlákna procesora" value={d?.hardwareConcurrency ?? '…'} />
         <Row
           label="Cross-origin isolated"
           value={d ? yesNo(d.crossOriginIsolated) : '…'}
@@ -62,7 +62,7 @@ export function DiagnosticsPanel() {
           }
         />
         <Row
-          label="Frame rate"
+          label="Snímková frekvencia"
           value={stats ? `${stats.fps.toFixed(0)} fps (${stats.frameMs.toFixed(1)} ms)` : '…'}
         />
       </dl>
@@ -88,9 +88,9 @@ export function SpikePanel() {
     );
   };
   return (
-    <Section title="Manifold spike">
+    <Section title="Test Manifold">
       <button onClick={run} disabled={running} className="text-xs text-accent hover:underline">
-        {running ? 'Running…' : 'Run boolean spike'}
+        {running ? 'Prebieha…' : 'Spustiť test operácií'}
       </button>
       <dl className="space-y-1.5 text-xs">
         {spike &&
@@ -102,7 +102,7 @@ export function SpikePanel() {
               tone={c.ok ? 'ok' : 'bad'}
             />
           ))}
-        {spike?.error && <Row label="Error" value={spike.error} tone="bad" />}
+        {spike?.error && <Row label="Chyba" value={spike.error} tone="bad" />}
       </dl>
     </Section>
   );

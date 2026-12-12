@@ -27,13 +27,13 @@ export function ImagePanel() {
   };
 
   return (
-    <Section title="Picture">
+    <Section title="Obrázok">
       <div className="flex items-center gap-2">
         <Button primary onClick={() => void openImage()} disabled={importing} className="flex-1">
-          {importing ? 'Opening…' : 'Open image'}
+          {importing ? 'Opening…' : 'Otvoriť obrázok'}
         </Button>
-        <Button onClick={() => void pipeline.loadDemo()} title="Load the built-in sample">
-          Sample
+        <Button onClick={() => void pipeline.loadDemo()} title="Načítať vstavanú ukážku">
+          Ukážka
         </Button>
       </div>
       {image && (
@@ -54,19 +54,19 @@ export function ImagePanel() {
       <div className="grid grid-cols-2 gap-2">
         <Button
           onClick={() => setImage({ rotateQuarter: (adj.rotateQuarter + 3) % 4 })}
-          title="Rotate 90° counter-clockwise"
+          title="Otočiť o 90° doľava"
         >
           ⟲ 90°
         </Button>
         <Button
           onClick={() => setImage({ rotateQuarter: (adj.rotateQuarter + 1) % 4 })}
-          title="Rotate 90° clockwise"
+          title="Otočiť o 90° doprava"
         >
           ⟳ 90°
         </Button>
       </div>
       <Slider
-        label="Fine rotation"
+        label="Jemné otočenie"
         value={adj.rotateDeg}
         min={-45}
         max={45}
@@ -75,11 +75,15 @@ export function ImagePanel() {
         onChange={(rotateDeg) => setImage({ rotateDeg })}
       />
       <div className="flex gap-4">
-        <Toggle label="Mirror" checked={adj.mirror} onChange={(mirror) => setImage({ mirror })} />
-        <Toggle label="Invert" checked={adj.invert} onChange={(invert) => setImage({ invert })} />
+        <Toggle label="Zrkadliť" checked={adj.mirror} onChange={(mirror) => setImage({ mirror })} />
+        <Toggle
+          label="Invertovať"
+          checked={adj.invert}
+          onChange={(invert) => setImage({ invert })}
+        />
       </div>
       <Slider
-        label="Brightness"
+        label="Jas"
         value={adj.brightness}
         min={-1}
         max={1}
@@ -88,7 +92,7 @@ export function ImagePanel() {
         onChange={(brightness) => setImage({ brightness })}
       />
       <Slider
-        label="Contrast"
+        label="Kontrast"
         value={adj.contrast}
         min={0.2}
         max={2.5}
@@ -97,7 +101,7 @@ export function ImagePanel() {
         onChange={(contrast) => setImage({ contrast })}
       />
       <Slider
-        label="Gamma"
+        label="Gama"
         value={adj.gamma}
         min={0.3}
         max={3}
@@ -107,7 +111,7 @@ export function ImagePanel() {
       />
       <ToneCurveEditor curve={adj.curve} onChange={(curve) => setImage({ curve })} />
       <Slider
-        label="Sharpen"
+        label="Doostrenie"
         value={adj.sharpenAmount}
         min={0}
         max={3}
@@ -116,7 +120,7 @@ export function ImagePanel() {
         onChange={(sharpenAmount) => setImage({ sharpenAmount })}
       />
       <Slider
-        label="Sharpen radius"
+        label="Polomer doostrenia"
         value={adj.sharpenRadiusMm}
         min={0.1}
         max={3}
@@ -126,7 +130,7 @@ export function ImagePanel() {
         onChange={(sharpenRadiusMm) => setImage({ sharpenRadiusMm })}
       />
       <Slider
-        label="Smoothing"
+        label="Vyhladenie"
         value={adj.smoothingMm}
         min={0}
         max={2}
@@ -135,7 +139,7 @@ export function ImagePanel() {
         onChange={(smoothingMm) => setImage({ smoothingMm })}
       />
       <Button onClick={() => setImage({ ...DEFAULT_IMAGE_ADJUST, crop: adj.crop })}>
-        Reset tone edits
+        Obnoviť tónové úpravy
       </Button>
     </Section>
   );

@@ -7,7 +7,7 @@ const CHANNEL_LABEL: Record<ChromaChannel | 'white', string> = {
   m: 'Magenta',
   y: 'Yellow',
   k: 'Black',
-  white: 'White backing',
+  white: 'Biela podkladová vrstva',
 };
 
 /** Lithophane / chromaphane studio switch. */
@@ -15,13 +15,13 @@ export function ModePanel() {
   const mode = useAppStore((s) => s.mode);
   const set = useAppStore((s) => s.set);
   return (
-    <Section title="Studio">
+    <Section title="Štúdio">
       <Segmented
-        label="Studio"
+        label="Štúdio"
         hideLabel
         options={[
-          { value: 'mono', label: 'Lithophane', title: 'Single-colour relief' },
-          { value: 'chroma', label: 'Chromaphane', title: 'Full-colour CMYKW print' },
+          { value: 'mono', label: 'Litofán', title: 'Jednofarebný reliéf' },
+          { value: 'chroma', label: 'Chromafán', title: 'Plnofarebná tlač CMYKW' },
         ]}
         value={mode}
         onChange={(mode) => set({ mode })}
@@ -57,7 +57,7 @@ function FilamentEditor({
       </summary>
       <div className="mt-2 space-y-2">
         <label className="flex items-center gap-2 text-xs text-ink-2">
-          Colour
+          Farba
           <input
             type="color"
             value={filament.color}
@@ -73,7 +73,7 @@ function FilamentEditor({
           />
         </label>
         <Slider
-          label="Transmission distance"
+          label="Vzdialenosť priepustnosti"
           value={filament.tdMm}
           min={0.2}
           max={8}
@@ -87,7 +87,7 @@ function FilamentEditor({
             onClick={() => onChange({ ...filament, alphaMm: null })}
             title="Forget the step-wedge calibration and derive absorption from the TD"
           >
-            Reset calibration
+            Obnoviť kalibráciu
           </Button>
         )}
       </div>
@@ -120,9 +120,9 @@ export function ChromaPanel() {
 
   return (
     <>
-      <Section title="Chromaphane">
+      <Section title="Chromafán">
         <Slider
-          label="Width"
+          label="Šírka"
           value={chroma.widthMm}
           min={30}
           max={250}
@@ -131,7 +131,7 @@ export function ChromaPanel() {
           onChange={(widthMm) => update((p) => ({ ...p, widthMm }))}
         />
         <Slider
-          label={autoHeight ? 'Height (from crop)' : 'Height'}
+          label={autoHeight ? 'Výška (podľa výrezu)' : 'Výška'}
           value={chroma.heightMm}
           min={20}
           max={250}
@@ -140,9 +140,9 @@ export function ChromaPanel() {
           disabled={autoHeight}
           onChange={(heightMm) => update((p) => ({ ...p, heightMm }))}
         />
-        <Toggle label="Fit height to picture" checked={autoHeight} onChange={setAutoHeight} />
+        <Toggle label="Prispôsobiť výšku obrázku" checked={autoHeight} onChange={setAutoHeight} />
         <Slider
-          label="Pixel size"
+          label="Veľkosť pixelu"
           value={chroma.pixelMm}
           min={0.3}
           max={1.2}
@@ -152,7 +152,7 @@ export function ChromaPanel() {
           onChange={(pixelMm) => update((p) => ({ ...p, pixelMm }))}
         />
         <Slider
-          label="Layer height"
+          label="Výška vrstvy"
           value={chroma.layerHeightMm}
           min={0.04}
           max={0.28}
@@ -162,7 +162,7 @@ export function ChromaPanel() {
           onChange={(layerHeightMm) => update((p) => ({ ...p, layerHeightMm }))}
         />
         <Slider
-          label="Frame width"
+          label="Šírka rámu"
           value={chroma.borderMm}
           min={0}
           max={10}
@@ -171,9 +171,9 @@ export function ChromaPanel() {
           onChange={(borderMm) => update((p) => ({ ...p, borderMm }))}
         />
       </Section>
-      <Section title="Colour">
+      <Section title="Farba">
         <Slider
-          label="Exposure"
+          label="Expozícia"
           value={chroma.exposure}
           min={0.3}
           max={1}
@@ -182,7 +182,7 @@ export function ChromaPanel() {
           onChange={(exposure) => update((p) => ({ ...p, exposure }))}
         />
         <Slider
-          label="Grey component replacement"
+          label="Náhrada sivej zložky"
           value={chroma.gcr}
           min={0}
           max={1}
@@ -191,12 +191,12 @@ export function ChromaPanel() {
           onChange={(gcr) => update((p) => ({ ...p, gcr }))}
         />
         <Toggle
-          label="Dither the layer counts"
+          label="Rozptýliť počty vrstiev"
           checked={chroma.dither}
           onChange={(dither) => update((p) => ({ ...p, dither }))}
         />
         <Segmented
-          label="Stacking order (from the bed)"
+          label="Poradie vrstiev od podložky"
           options={ORDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
           value={orderValue}
           onChange={(v) => {
@@ -205,7 +205,7 @@ export function ChromaPanel() {
           }}
         />
         <Slider
-          label="White backing"
+          label="Biela podkladová vrstva"
           value={chroma.whiteMm}
           min={0.2}
           max={2}
@@ -215,7 +215,7 @@ export function ChromaPanel() {
           onChange={(whiteMm) => update((p) => ({ ...p, whiteMm }))}
         />
         <Slider
-          label="Smallest feature"
+          label="Najmenší detail"
           value={chroma.minFeatureMm}
           min={0}
           max={1.2}
@@ -245,7 +245,7 @@ export function ChromaPanel() {
           </div>
         </details>
       </Section>
-      <Section title="Filaments">
+      <Section title="Filamenty">
         {CHROMA_CHANNELS.map((c) => (
           <FilamentEditor
             key={c}
