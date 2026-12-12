@@ -24,6 +24,7 @@ export interface PlatformAdapter {
   readonly kind: 'web' | 'tauri';
   openFile(filters: FileTypeFilter[]): Promise<OpenedFile | null>;
   saveFile(bytes: Uint8Array, suggestedName: string, filter: FileTypeFilter): Promise<SaveResult>;
+  shareFile?(bytes: Uint8Array, suggestedName: string): Promise<void>;
   projectStorage?: {
     read(): Promise<OpenedFile | null>;
     write(bytes: Uint8Array): Promise<void>;

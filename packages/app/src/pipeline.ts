@@ -398,7 +398,7 @@ export class BuildPipeline {
     }
   }
 
-  async exportMesh(platform: PlatformAdapter, format: ExportFormat): Promise<void> {
+  async exportMesh(platform: PlatformAdapter, format: ExportFormat, share = false): Promise<void> {
     const { set } = this.#store.getState();
     set({ exporting: true, error: null, notice: null });
     try {
@@ -457,11 +457,7 @@ export class BuildPipeline {
           filter = ZIP_FILTER;
         }
       }
-      const saved = await platform.saveFile(bytes, file, filter);
-      if (saved.saved) {
-        const mb = (bytes.length / 1e6).toFixed(1);
-        set({ notice: `Saved ${saved.path ?? file} (${mb} MB)` });
-      }
+      await this.#deliverMesh(platform, file, bytes, filter, share);
     } catch (error) {
       set({ error: `Export failed: ${message(error)}` });
     } finally {
@@ -562,7 +558,11 @@ export class BuildPipeline {
    * Chromaphane export: multi-material 3MF (one object per filament) or a ZIP
    * with one STL per filament. Bodies keep shared coordinates.
    */
-  async exportChroma(platform: PlatformAdapter, format: ExportFormat): Promise<void> {
+  async exportChroma(
+    platform: PlatformAdapter,
+    format: ExportFormat,
+    share = false,
+  ): Promise<void> {
     const { set } = this.#store.getState();
     set({ exporting: true, error: null, notice: null });
     try {
@@ -607,17 +607,32 @@ export class BuildPipeline {
         file = `${stem}-stl.zip`;
         filter = ZIP_FILTER;
       }
-      const saved = await platform.saveFile(bytes, file, filter);
-      if (saved.saved) {
-        const mb = (bytes.length / 1e6).toFixed(1);
-        set({ notice: `Saved ${saved.path ?? file} (${mb} MB)` });
-      }
+      await this.#deliverMesh(platform, file, bytes, filter, share);
     } catch (error) {
       set({ error: `Export failed: ${message(error)}` });
     } finally {
       set({ exporting: false });
     }
   }
+  async #deliverMesh(
+    platform: PlatformAdapter,
+    file: string,
+    bytes: Uint8Array,
+    filter: FileTypeFilter,
+    share: boolean,
+  ): Promise<void> {
+    if (share) {
+      if (!platform.shareFile) throw new Error('File sharing is not available on this platform');
+      await platform.shareFile(bytes, file);
+      return;
+    }
+    const saved = await platform.saveFile(bytes, file, filter);
+    if (saved.saved) {
+      const mb = (bytes.length / 1e6).toFixed(1);
+      this.#store.getState().set({ notice: `Saved ${saved.path ?? file} (${mb} MB)` });
+    }
+  }
+
   async exportSwap(platform: PlatformAdapter): Promise<void> {
     const { set } = this.#store.getState();
     set({ exporting: true, error: null, notice: null });

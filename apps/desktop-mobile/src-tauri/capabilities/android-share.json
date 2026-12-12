@@ -1,0 +1,13 @@
+{
+  "identifier": "android-share",
+  "description": "Stage outgoing Android shares in the app's export cache.",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": [
+    "fs:allow-mkdir",
+    {
+      "identifier": "fs:scope",
+      "allow": ["$APPCACHE/ll-share/**"]
+    }
+  ]
+}

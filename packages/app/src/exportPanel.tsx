@@ -153,6 +153,14 @@ export function ExportPanel() {
           {exporting ? 'Exporting…' : exportLabel}
         </Button>
       </div>
+      {platform.shareFile && (
+        <Button
+          onClick={() => void pipeline.exportMesh(platform, exportFormat, true)}
+          disabled={exporting || finalBusy}
+        >
+          {exportLabel.replace('Export', 'Share')}
+        </Button>
+      )}
       <Notice error={error} notice={notice} />
       {hints.length > 0 && (
         <details className="text-xs">
@@ -298,6 +306,24 @@ export function ChromaExportPanel() {
       >
         Export STL ZIP
       </Button>
+      {platform.shareFile && (
+        <div className="flex gap-2">
+          <Button
+            onClick={() => void pipeline.exportChroma(platform, '3mf', true)}
+            disabled={exporting || finalBusy}
+            className="flex-1"
+          >
+            Share 3MF
+          </Button>
+          <Button
+            onClick={() => void pipeline.exportChroma(platform, 'stl', true)}
+            disabled={exporting || finalBusy}
+            className="flex-1"
+          >
+            Share STL ZIP
+          </Button>
+        </div>
+      )}
       <Button
         onClick={() => void pipeline.exportSwap(platform)}
         disabled={exporting || finalBusy}

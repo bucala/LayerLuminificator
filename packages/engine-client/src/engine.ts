@@ -135,8 +135,17 @@ export function createEngineClient(
   };
 }
 
-export function defaultPoolSize(): number {
-  const cores = globalThis.navigator?.hardwareConcurrency ?? 2;
+type DeviceHints = Pick<Navigator, 'userAgent' | 'hardwareConcurrency'> & {
+  deviceMemory?: number;
+};
+
+export function defaultPoolSize(device: DeviceHints | undefined = globalThis.navigator): number {
+  const cores = device?.hardwareConcurrency ?? 2;
+  const limit = /Android/i.test(device?.userAgent ?? '')
+    ? (device?.deviceMemory ?? 0) >= 8
+      ? 2
+      : 1
+    : 8;
   // Leave one core for the UI thread; cap to bound per-worker WASM memory.
-  return Math.max(1, Math.min(cores - 1, 8));
+  return Math.max(1, Math.min(cores - 1, limit));
 }
