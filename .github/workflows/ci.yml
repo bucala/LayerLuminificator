@@ -116,6 +116,35 @@ jobs:
             apps/desktop-mobile/src-tauri/target/debug/bundle/**/*.deb
             apps/desktop-mobile/src-tauri/target/debug/bundle/**/*.rpm
 
+  slicers:
+    name: Native 3MF slicer round trip
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Generate fixtures and verify OrcaSlicer and PrusaSlicer
+        shell: pwsh
+        run: |
+          function Expand-PinnedRelease($url, $sha, $name) {
+            $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+            curl.exe --fail --silent --show-error --location --output $zip $url
+            if ($LASTEXITCODE -ne 0) { throw "Download failed: $name" }
+            if ((Get-FileHash $zip -Algorithm SHA256).Hash -ine $sha) {
+              throw "SHA-256 mismatch: $name"
+            }
+            Expand-Archive $zip (Join-Path $env:RUNNER_TEMP $name)
+          }
+          Expand-PinnedRelease 'https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.5.3/OrcaSlicer_Windows_V2.5.3_x64_portable.zip' 'b584b648c650e317fa506490317a57f38d1cf9b71d94656c717ce8ed395ea5e2' 'orca'
+          Expand-PinnedRelease 'https://github.com/prusa3d/PrusaSlicer/releases/download/version_2.9.4/PrusaSlicer-2.9.4.zip' '1eee41ed81134797936cc69ba9f8caa179ae066f5c00fe405a199291b5af860a' 'prusa'
+          $fixtures = Join-Path $env:RUNNER_TEMP 'slicer-fixtures'
+          cargo run -p ll-export --example slicer_fixture -- $fixtures
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture generation failed' }
+          & ./tools/slicer-smoke.ps1 `
+            -Orca (Join-Path $env:RUNNER_TEMP 'orca/orca-slicer.exe') `
+            -Prusa (Join-Path $env:RUNNER_TEMP 'prusa/PrusaSlicer-2.9.4/prusa-slicer-console.exe') `
+            -Fixtures $fixtures
+
   android:
     name: Tauri Android (aarch64 debug APK)
     needs: web
