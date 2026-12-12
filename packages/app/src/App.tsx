@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import type { EngineClient } from '@ll/engine-client';
 import type { PlatformAdapter } from '@ll/platform';
 import { ChromaView, Viewport } from '@ll/viewport';
@@ -17,18 +17,36 @@ import { currentChromaFinal, useAppStore } from './store';
 export interface AppProps {
   platform: PlatformAdapter;
   engine: EngineClient;
+  headerAction?: ReactNode;
 }
 
-export function App({ platform, engine }: AppProps) {
+export function App({ platform, engine, headerAction }: AppProps) {
   const pipeline = useMemo(() => new BuildPipeline(engine), [engine]);
 
   useEffect(() => {
-    pipeline.start();
-    pipeline.loadDemo().catch((error: unknown) => {
+    const startup = new AbortController();
+    let stopListening: (() => void) | undefined;
+    const showError = (error: unknown) =>
       useAppStore.getState().set({ error: error instanceof Error ? error.message : String(error) });
-    });
-    return () => pipeline.dispose();
-  }, [pipeline]);
+    pipeline.start();
+    void pipeline
+      .loadDemo(startup.signal)
+      .catch((error: unknown) => {
+        if (!startup.signal.aborted) showError(error);
+      })
+      .then(() => {
+        if (startup.signal.aborted) return;
+        stopListening = platform.listenForProjectLaunch?.(
+          (file) => pipeline.openProjectBytes(file.name, file.bytes),
+          showError,
+        );
+      });
+    return () => {
+      startup.abort();
+      stopListening?.();
+      pipeline.dispose();
+    };
+  }, [pipeline, platform]);
 
   useEffect(() => {
     engine.diagnostics().then(
@@ -42,9 +60,12 @@ export function App({ platform, engine }: AppProps) {
   return (
     <ServicesContext.Provider value={services}>
       <div className="flex h-full flex-col bg-surface-0 text-ink-1">
-        <header className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
-          <span className="text-sm font-semibold tracking-tight">LayerLuminificator</span>
-          <div className="w-72 max-w-[55vw]">
+        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
+          <span className="min-w-0 grow truncate text-sm font-semibold tracking-tight">
+            LayerLuminificator
+          </span>
+          {headerAction}
+          <div className="w-72 max-w-[55vw] shrink-0">
             <ViewModePanel />
           </div>
         </header>

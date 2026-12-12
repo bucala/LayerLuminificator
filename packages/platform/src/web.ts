@@ -7,7 +7,16 @@ interface SaveFilePickerOptions {
 
 type WindowWithPicker = Window & {
   showSaveFilePicker?: (options: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
+  launchQueue?: {
+    setConsumer(consume: (launch: { files: readonly FileSystemHandle[] }) => void): void;
+  };
 };
+
+const LOCAL_PROJECT = 'browser-copy.llproj';
+
+async function openBytes(file: File): Promise<OpenedFile> {
+  return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+}
 
 function pickFile(filters: FileTypeFilter[]): Promise<File | null> {
   return new Promise((resolve) => {
@@ -21,13 +30,60 @@ function pickFile(filters: FileTypeFilter[]): Promise<File | null> {
 }
 
 export function createWebPlatform(): PlatformAdapter {
+  const queue = (window as WindowWithPicker).launchQueue;
+  const storage = navigator.storage;
   return {
     kind: 'web',
+    projectStorage:
+      typeof storage?.getDirectory === 'function'
+        ? {
+            async read() {
+              const root = await storage.getDirectory();
+              try {
+                return await openBytes(await (await root.getFileHandle(LOCAL_PROJECT)).getFile());
+              } catch (error) {
+                if (error instanceof DOMException && error.name === 'NotFoundError') return null;
+                throw error;
+              }
+            },
+            async write(bytes) {
+              const root = await storage.getDirectory();
+              const handle = await root.getFileHandle(LOCAL_PROJECT, { create: true });
+              const stream = await handle.createWritable();
+              await stream.write(bytes as Uint8Array<ArrayBuffer>);
+              await stream.close();
+            },
+          }
+        : undefined,
+    listenForProjectLaunch: queue
+      ? (open, onError) => {
+          let active = true;
+          let pending = Promise.resolve();
+          queue.setConsumer(({ files }) => {
+            const project = files.find(
+              (file): file is FileSystemFileHandle =>
+                file.kind === 'file' && /\.llproj$/i.test(file.name),
+            );
+            if (!project) return;
+            pending = pending
+              .then(async () => {
+                if (!active) return;
+                const file = await openBytes(await project.getFile());
+                if (active) await open(file);
+              })
+              .catch((error: unknown) => {
+                if (active) onError(error);
+              });
+          });
+          return () => {
+            active = false;
+          };
+        }
+      : undefined,
 
     async openFile(filters): Promise<OpenedFile | null> {
       const file = await pickFile(filters);
-      if (!file) return null;
-      return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+      return file ? openBytes(file) : null;
     },
 
     async saveFile(bytes, suggestedName, filter): Promise<SaveResult> {

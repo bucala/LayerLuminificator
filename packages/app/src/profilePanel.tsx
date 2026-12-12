@@ -168,6 +168,7 @@ export function ProfilePanel() {
 export function ProjectPanel() {
   const { platform, pipeline } = useServices();
   const importing = useAppStore((s) => s.importing);
+  const [savingLocal, setSavingLocal] = useState(false);
   return (
     <Section title="Project">
       <div className="flex gap-2">
@@ -182,6 +183,32 @@ export function ProjectPanel() {
           Save project
         </Button>
       </div>
+      {platform.projectStorage && (
+        <>
+          <div className="flex gap-2">
+            <Button
+              onClick={() => void pipeline.openLocalProject(platform)}
+              disabled={importing || savingLocal}
+              className="flex-1"
+            >
+              Open browser copy
+            </Button>
+            <Button
+              onClick={() => {
+                setSavingLocal(true);
+                void pipeline.saveProject(platform, true).finally(() => setSavingLocal(false));
+              }}
+              disabled={importing || savingLocal}
+              className="flex-1"
+            >
+              Save browser copy
+            </Button>
+          </div>
+          <p className="text-xs text-ink-3">
+            Saving replaces the previous browser copy. Download a project file for a backup.
+          </p>
+        </>
+      )}
     </Section>
   );
 }

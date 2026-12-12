@@ -126,8 +126,13 @@ export class BuildPipeline {
     this.#final.cancel();
   }
 
-  async loadDemo(): Promise<void> {
+  async loadDemo(signal?: AbortSignal): Promise<void> {
     const prepared = await this.#engine.demoImage(1500, 1000, PREVIEW_IMAGE_SIDE);
+    if (
+      signal &&
+      (signal.aborted || this.#store.getState().image || this.#store.getState().importing)
+    )
+      return;
     this.#setImage('Sample picture', prepared, null);
   }
 
@@ -174,7 +179,7 @@ export class BuildPipeline {
   }
 
   /** Writes a `.llproj` archive: `project.json`, the original picture and the profile. */
-  async saveProject(platform: PlatformAdapter): Promise<void> {
+  async saveProject(platform: PlatformAdapter, local = false): Promise<void> {
     const s = this.#store.getState();
     s.set({ error: null, notice: null });
     try {
@@ -204,6 +209,11 @@ export class BuildPipeline {
         data: new TextEncoder().encode(JSON.stringify(doc, null, 2)),
       });
       const bytes = await this.#engine.packArchive(entries);
+      if (local && platform.projectStorage) {
+        await platform.projectStorage.write(bytes);
+        s.set({ notice: 'Saved browser copy' });
+        return;
+      }
       const file = `${safeBase(s.image?.name ?? 'lithophane', 'lithophane')}.llproj`;
       const saved = await platform.saveFile(bytes, file, PROJECT_FILTER);
       if (saved.saved)
@@ -216,6 +226,20 @@ export class BuildPipeline {
   async openProject(platform: PlatformAdapter): Promise<void> {
     const file = await platform.openFile([PROJECT_FILTER]);
     if (file) await this.openProjectBytes(file.name, file.bytes);
+  }
+
+  async openLocalProject(platform: PlatformAdapter): Promise<void> {
+    const { set } = this.#store.getState();
+    set({ importing: true, error: null, notice: null });
+    try {
+      const file = await platform.projectStorage?.read();
+      if (file) await this.openProjectBytes(file.name, file.bytes);
+      else set({ notice: 'No browser copy has been saved yet' });
+    } catch (error) {
+      set({ error: `Could not read the browser copy: ${message(error)}` });
+    } finally {
+      set({ importing: false });
+    }
   }
 
   async openProjectBytes(name: string, bytes: Uint8Array): Promise<void> {

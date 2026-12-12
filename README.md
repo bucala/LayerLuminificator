@@ -11,6 +11,8 @@ Offline, cross-platform app for turning 2D images into watertight, 3D-printable 
 
 **Chromaphane studio:** switch to **Chromaphane** to build a flat CMYKW print, simulate a backlight, and export registered filament bodies. The studio also exports a calibration wedge and a single-extruder approximation with a filament-swap schedule.
 
+**Web app:** use **Install app** when the browser offers it, or check the browser menu. After the first online load, the app and its mesh engines are cached for offline use. Supported installed browsers can open `.llproj` files from the operating system. The Project panel can keep one browser copy, separate from downloaded projects. Download a backup before clearing site data or changing browsers.
+
 **Status:** Phase 4 (Chromaphane studio). Imports photos, edits them (crop, rotate, mirror, brightness/contrast/gamma, tone curve, sharpening, smoothing), and generates watertight flat, curved, lampshade, night-light, sphere/moon-lamp and light-box lithophanes. Spheres take E14/E27/puck/custom collars; light boxes come with a housing (LED channel, posts), lid (5-sided) and diffuser; lampshades can get a lamp spider. Outlines can be rectangular, oval, heart-shaped, or traced from the picture. Printer/filament profiles, `.llproj` project files, live coarse preview with automatic full-resolution refine, backlit/thickness/wireframe previews, and 3MF or STL (ZIP for multi-part) export with slicer hints.
 
 ## Repository layout
