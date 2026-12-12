@@ -71,6 +71,23 @@ pnpm format              # prettier
 
 Production builds: `pnpm build` (web/PWA, output in `apps/web/dist`), `pnpm tauri build` (desktop installers), `pnpm tauri android build` (APK/AAB).
 
+### Desktop installers
+
+On Windows, run `pnpm tauri build --bundles msi nsis`. On Linux, run
+`pnpm tauri build --bundles appimage deb rpm`. Installers are written under
+`apps/desktop-mobile/src-tauri/target/release/bundle`. The CI desktop job
+builds unsigned debug installers for testing, not distribution. The app
+does not check for updates.
+
+### Android release signing
+
+Set `LL_ANDROID_KEYSTORE` to the absolute path to your upload keystore and set
+`LL_ANDROID_STORE_PASSWORD`, `LL_ANDROID_KEY_ALIAS`, and `LL_ANDROID_KEY_PASSWORD`
+in the build environment. Keep the keystore and credentials out of the repository.
+Run `pnpm tauri android build --aab --target aarch64` and verify the resulting
+AAB with `jarsigner -verify`. With no signing variables, release builds remain
+unsigned; a partial configuration fails instead of producing an unsigned build.
+
 ## License
 
 MIT

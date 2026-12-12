@@ -14,6 +14,13 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val releaseSigningEnv = listOf(
+    "LL_ANDROID_KEYSTORE",
+    "LL_ANDROID_STORE_PASSWORD",
+    "LL_ANDROID_KEY_ALIAS",
+    "LL_ANDROID_KEY_PASSWORD",
+).associateWith { providers.environmentVariable(it).orNull?.takeIf(String::isNotBlank) }
+
 android {
     compileSdk = 37
     namespace = "com.bucala.layerluminificator"
@@ -24,6 +31,22 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    val releaseSigning = if (releaseSigningEnv.values.any { it != null }) {
+        val missing = releaseSigningEnv.filterValues { it == null }.keys
+        require(missing.isEmpty()) { "Incomplete Android signing configuration. Missing: ${missing.joinToString()}" }
+        val keystore = File(releaseSigningEnv.getValue("LL_ANDROID_KEYSTORE")!!)
+        require(keystore.isAbsolute && keystore.isFile) {
+            "LL_ANDROID_KEYSTORE must be an absolute path to an existing keystore"
+        }
+        signingConfigs.create("release") {
+            storeFile = keystore
+            storePassword = releaseSigningEnv.getValue("LL_ANDROID_STORE_PASSWORD")
+            keyAlias = releaseSigningEnv.getValue("LL_ANDROID_KEY_ALIAS")
+            keyPassword = releaseSigningEnv.getValue("LL_ANDROID_KEY_PASSWORD")
+        }
+    } else {
+        null
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +62,7 @@ android {
             }
         }
         getByName("release") {
+            if (releaseSigning != null) signingConfig = releaseSigning
             optimization {
                enable = true
             }
