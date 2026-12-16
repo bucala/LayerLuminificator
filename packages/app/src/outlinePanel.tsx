@@ -1,3 +1,4 @@
+import { useTranslate } from './language';
 import type { Outline, OutlineKind } from '@ll/schemas';
 import { Section, Segmented, Slider, Toggle } from './controls';
 import { useAppStore } from './store';
@@ -12,6 +13,7 @@ const DEFAULTS: Record<OutlineKind, Outline> = {
 
 /** Outline of the part: rectangle, preset shapes or a silhouette traced from the picture. */
 export function OutlinePanel() {
+  const translate = useTranslate();
   const params = useAppStore((s) => s.params);
   const hasAlpha = useAppStore((s) => Boolean(s.image?.prepared.preview.alpha));
   const update = useAppStore((s) => s.update);
@@ -37,16 +39,23 @@ export function OutlinePanel() {
     update((p) => ({ ...p, outline: { ...p.outline, ...change } as Outline }));
 
   const options: Array<{ value: OutlineKind; label: string; title?: string }> = [
-    { value: 'rect', label: 'Obdĺžnik' },
-    { value: 'ellipse', label: 'Ovál' },
+    { value: 'rect', label: translate('Obdĺžnik', 'Rectangle') },
+    { value: 'ellipse', label: translate('Ovál', 'Oval') },
     { value: 'heart', label: 'Srdce' },
-    { value: 'luminance', label: 'Silueta', title: 'Vytvoriť obrys podľa jasu obrázka' },
+    {
+      value: 'luminance',
+      label: 'Silueta',
+      title: translate('Vytvoriť obrys podľa jasu obrázka', 'Trace the picture by brightness'),
+    },
   ];
   if (hasAlpha || outline.kind === 'alpha') {
     options.push({
       value: 'alpha',
-      label: 'Výrez',
-      title: 'Vytvoriť obrys podľa priehľadnosti obrázka',
+      label: translate('Výrez', 'Cutout'),
+      title: translate(
+        'Vytvoriť obrys podľa priehľadnosti obrázka',
+        'Follow the picture transparency',
+      ),
     });
   }
 
@@ -71,7 +80,10 @@ export function OutlinePanel() {
             onChange={(threshold) => patch({ threshold })}
           />
           <Toggle
-            label="Zachovať tmavé časti (inak svetlé)"
+            label={translate(
+              'Zachovať tmavé časti (inak svetlé)',
+              'Keep the dark parts (off keeps the bright parts)',
+            )}
             checked={outline.keepDark}
             onChange={(keepDark) => patch({ keepDark })}
           />
@@ -79,7 +91,7 @@ export function OutlinePanel() {
       )}
       {outline.kind === 'alpha' && (
         <Slider
-          label="Prah nepriehľadnosti"
+          label={translate('Prah nepriehľadnosti', 'Opacity threshold')}
           value={outline.threshold}
           min={0.02}
           max={0.98}

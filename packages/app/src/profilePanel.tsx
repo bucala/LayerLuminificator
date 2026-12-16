@@ -1,3 +1,4 @@
+import { useTranslate } from './language';
 import { useState } from 'react';
 import { BUILTIN_PROFILES, type PrintProfile, type PrinterSettings } from '@ll/schemas';
 import { Button, Section, Segmented, Slider } from './controls';
@@ -47,6 +48,7 @@ function storeProfiles(customProfiles: PrintProfile[], profileId: string) {
 
 /** Printer and filament profiles: transmission distance, nozzle and layer height. */
 export function ProfilePanel() {
+  const translate = useTranslate();
   const profileId = useAppStore((s) => s.profileId);
   const custom = useAppStore((s) => s.customProfiles);
   const printer = useAppStore((s) => s.printer);
@@ -78,7 +80,7 @@ export function ProfilePanel() {
   };
 
   return (
-    <Section title="Tlačiareň a filament">
+    <Section title={translate('Tlačiareň a filament', 'Printer & filament')}>
       <label className="block text-xs text-ink-2">
         <span className="mb-1 block">Profile{modified ? ' (modified)' : ''}</span>
         <select
@@ -86,7 +88,7 @@ export function ProfilePanel() {
           value={profileId}
           onChange={(e) => selectProfile(e.target.value)}
         >
-          <optgroup label="Vstavané">
+          <optgroup label={translate('Vstavané', 'Built-in')}>
             {BUILTIN_PROFILES.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -105,7 +107,7 @@ export function ProfilePanel() {
         </select>
       </label>
       <Slider
-        label="Vzdialenosť priepustnosti (TD)"
+        label={translate('Vzdialenosť priepustnosti (TD)', 'Transmission distance (TD)')}
         value={tdMm}
         min={0.5}
         max={10}
@@ -115,13 +117,13 @@ export function ProfilePanel() {
         onChange={(v) => update((p) => ({ ...p, mapping: { ...p.mapping, tdMm: v } }))}
       />
       <Segmented
-        label="Dýza"
+        label={translate('Dýza', 'Nozzle')}
         options={NOZZLES.map((n) => ({ value: n, label: `${n} mm` }))}
         value={NOZZLES.find((n) => Math.abs(n - printer.nozzleMm) < 1e-9) ?? printer.nozzleMm}
         onChange={(nozzleMm) => setPrinter({ nozzleMm })}
       />
       <Slider
-        label="Výška vrstvy"
+        label={translate('Výška vrstvy', 'Layer height')}
         value={printer.layerHeightMm}
         min={0.04}
         max={0.32}
@@ -135,23 +137,30 @@ export function ProfilePanel() {
           type="text"
           value={name}
           maxLength={80}
-          placeholder="Názov nového profilu"
-          aria-label="Názov nového profilu"
+          placeholder={translate('Názov nového profilu', 'New profile name')}
+          aria-label={translate('Názov nového profilu', 'New profile name')}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && saveAs()}
           className="min-w-0 flex-1 rounded-md border border-line bg-surface-1 px-2 py-1.5 text-xs text-ink-1 placeholder:text-ink-3"
         />
-        <Button onClick={saveAs} disabled={!name.trim()} title="Uložiť tieto nastavenia ako profil">
-          Uložiť ako
+        <Button
+          onClick={saveAs}
+          disabled={!name.trim()}
+          title={translate(
+            'Uložiť tieto nastavenia ako profil',
+            'Save these settings as a profile',
+          )}
+        >
+          {translate('Uložiť ako', 'Save as')}
         </Button>
       </div>
       {isCustom && (
         <div className="flex gap-2">
           <Button onClick={overwrite} disabled={!modified} className="flex-1">
-            Aktualizovať profil
+            {translate('Aktualizovať profil', 'Update profile')}
           </Button>
           <Button onClick={remove} className="flex-1">
-            Odstrániť profil
+            {translate('Odstrániť profil', 'Delete profile')}
           </Button>
         </div>
       )}
@@ -166,6 +175,7 @@ export function ProfilePanel() {
 
 /** Open and save `.llproj` project files. */
 export function ProjectPanel() {
+  const translate = useTranslate();
   const { platform, pipeline } = useServices();
   const importing = useAppStore((s) => s.importing);
   const [savingLocal, setSavingLocal] = useState(false);
@@ -177,10 +187,10 @@ export function ProjectPanel() {
           disabled={importing}
           className="flex-1"
         >
-          Otvoriť projekt
+          {translate('Otvoriť projekt', 'Open project')}
         </Button>
         <Button onClick={() => void pipeline.saveProject(platform)} className="flex-1">
-          Uložiť projekt
+          {translate('Uložiť projekt', 'Save project')}
         </Button>
       </div>
       {platform.projectStorage && (
@@ -191,7 +201,7 @@ export function ProjectPanel() {
               disabled={importing || savingLocal}
               className="flex-1"
             >
-              Otvoriť kópiu z prehliadača
+              {translate('Otvoriť kópiu z prehliadača', 'Open browser copy')}
             </Button>
             <Button
               onClick={() => {
@@ -201,11 +211,14 @@ export function ProjectPanel() {
               disabled={importing || savingLocal}
               className="flex-1"
             >
-              Uložiť kópiu do prehliadača
+              {translate('Uložiť kópiu do prehliadača', 'Save browser copy')}
             </Button>
           </div>
           <p className="text-xs text-ink-3">
-            Uložením prepíšeš predošlú kópiu. Ak chceš zálohu, stiahni súbor projektu.
+            {translate(
+              'Uložením prepíšeš predošlú kópiu. Ak chceš zálohu, stiahni súbor projektu.',
+              'Saving replaces the previous browser copy. Download a project file for a backup.',
+            )}
           </p>
         </>
       )}

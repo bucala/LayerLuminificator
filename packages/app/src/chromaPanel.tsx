@@ -1,3 +1,4 @@
+import { useTranslate } from './language';
 import { CHROMA_CHANNELS, type ChromaChannel, type ChromaParams, type Filament } from '@ll/schemas';
 import { Button, Section, Segmented, Slider, Toggle } from './controls';
 import { useAppStore } from './store';
@@ -12,16 +13,25 @@ const CHANNEL_LABEL: Record<ChromaChannel | 'white', string> = {
 
 /** Lithophane / chromaphane studio switch. */
 export function ModePanel() {
+  const translate = useTranslate();
   const mode = useAppStore((s) => s.mode);
   const set = useAppStore((s) => s.set);
   return (
-    <Section title="Štúdio">
+    <Section title={translate('Štúdio', 'Studio')}>
       <Segmented
-        label="Štúdio"
+        label={translate('Štúdio', 'Studio')}
         hideLabel
         options={[
-          { value: 'mono', label: 'Litofán', title: 'Jednofarebný reliéf' },
-          { value: 'chroma', label: 'Chromafán', title: 'Plnofarebná tlač CMYKW' },
+          {
+            value: 'mono',
+            label: translate('Litofán', 'Lithophane'),
+            title: translate('Jednofarebný reliéf', 'Single-colour relief'),
+          },
+          {
+            value: 'chroma',
+            label: translate('Chromafán', 'Chromaphane'),
+            title: translate('Plnofarebná tlač CMYKW', 'Full-colour CMYKW print'),
+          },
         ]}
         value={mode}
         onChange={(mode) => set({ mode })}
@@ -39,6 +49,7 @@ function FilamentEditor({
   filament: Filament;
   onChange: (f: Filament) => void;
 }) {
+  const translate = useTranslate();
   return (
     <details className="rounded border border-line px-2 py-1.5">
       <summary className="flex cursor-pointer items-center gap-2 text-xs text-ink-2">
@@ -73,7 +84,7 @@ function FilamentEditor({
           />
         </label>
         <Slider
-          label="Vzdialenosť priepustnosti"
+          label={translate('Vzdialenosť priepustnosti', 'Transmission distance')}
           value={filament.tdMm}
           min={0.2}
           max={8}
@@ -87,7 +98,7 @@ function FilamentEditor({
             onClick={() => onChange({ ...filament, alphaMm: null })}
             title="Forget the step-wedge calibration and derive absorption from the TD"
           >
-            Obnoviť kalibráciu
+            {translate('Obnoviť kalibráciu', 'Reset calibration')}
           </Button>
         )}
       </div>
@@ -103,6 +114,7 @@ const ORDER_OPTIONS: Array<{ value: string; label: string; order: ChromaChannel[
 ];
 
 export function ChromaPanel() {
+  const translate = useTranslate();
   const chroma = useAppStore((s) => s.chroma);
   const autoHeight = useAppStore((s) => s.autoHeight);
   const setAutoHeight = useAppStore((s) => s.setAutoHeight);
@@ -120,9 +132,9 @@ export function ChromaPanel() {
 
   return (
     <>
-      <Section title="Chromafán">
+      <Section title={translate('Chromafán', 'Chromaphane')}>
         <Slider
-          label="Šírka"
+          label={translate('Šírka', 'Width')}
           value={chroma.widthMm}
           min={30}
           max={250}
@@ -131,7 +143,11 @@ export function ChromaPanel() {
           onChange={(widthMm) => update((p) => ({ ...p, widthMm }))}
         />
         <Slider
-          label={autoHeight ? 'Výška (podľa výrezu)' : 'Výška'}
+          label={
+            autoHeight
+              ? translate('Výška (podľa výrezu)', 'Height (from crop)')
+              : translate('Výška', 'Height')
+          }
           value={chroma.heightMm}
           min={20}
           max={250}
@@ -140,9 +156,13 @@ export function ChromaPanel() {
           disabled={autoHeight}
           onChange={(heightMm) => update((p) => ({ ...p, heightMm }))}
         />
-        <Toggle label="Prispôsobiť výšku obrázku" checked={autoHeight} onChange={setAutoHeight} />
+        <Toggle
+          label={translate('Prispôsobiť výšku obrázku', 'Fit height to picture')}
+          checked={autoHeight}
+          onChange={setAutoHeight}
+        />
         <Slider
-          label="Veľkosť pixelu"
+          label={translate('Veľkosť pixelu', 'Pixel size')}
           value={chroma.pixelMm}
           min={0.3}
           max={1.2}
@@ -152,7 +172,7 @@ export function ChromaPanel() {
           onChange={(pixelMm) => update((p) => ({ ...p, pixelMm }))}
         />
         <Slider
-          label="Výška vrstvy"
+          label={translate('Výška vrstvy', 'Layer height')}
           value={chroma.layerHeightMm}
           min={0.04}
           max={0.28}
@@ -162,7 +182,7 @@ export function ChromaPanel() {
           onChange={(layerHeightMm) => update((p) => ({ ...p, layerHeightMm }))}
         />
         <Slider
-          label="Šírka rámu"
+          label={translate('Šírka rámu', 'Frame width')}
           value={chroma.borderMm}
           min={0}
           max={10}
@@ -173,7 +193,7 @@ export function ChromaPanel() {
       </Section>
       <Section title="Farba">
         <Slider
-          label="Expozícia"
+          label={translate('Expozícia', 'Exposure')}
           value={chroma.exposure}
           min={0.3}
           max={1}
@@ -182,7 +202,7 @@ export function ChromaPanel() {
           onChange={(exposure) => update((p) => ({ ...p, exposure }))}
         />
         <Slider
-          label="Náhrada sivej zložky"
+          label={translate('Náhrada sivej zložky', 'Grey component replacement')}
           value={chroma.gcr}
           min={0}
           max={1}
@@ -191,12 +211,12 @@ export function ChromaPanel() {
           onChange={(gcr) => update((p) => ({ ...p, gcr }))}
         />
         <Toggle
-          label="Rozptýliť počty vrstiev"
+          label={translate('Rozptýliť počty vrstiev', 'Dither the layer counts')}
           checked={chroma.dither}
           onChange={(dither) => update((p) => ({ ...p, dither }))}
         />
         <Segmented
-          label="Poradie vrstiev od podložky"
+          label={translate('Poradie vrstiev od podložky', 'Stacking order (from the bed)')}
           options={ORDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
           value={orderValue}
           onChange={(v) => {
@@ -205,7 +225,7 @@ export function ChromaPanel() {
           }}
         />
         <Slider
-          label="Biela podkladová vrstva"
+          label={translate('Biela podkladová vrstva', 'White backing')}
           value={chroma.whiteMm}
           min={0.2}
           max={2}
@@ -215,7 +235,7 @@ export function ChromaPanel() {
           onChange={(whiteMm) => update((p) => ({ ...p, whiteMm }))}
         />
         <Slider
-          label="Najmenší detail"
+          label={translate('Najmenší detail', 'Smallest feature')}
           value={chroma.minFeatureMm}
           min={0}
           max={1.2}

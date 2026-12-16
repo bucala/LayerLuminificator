@@ -1,3 +1,4 @@
+import { useTranslate } from './language';
 import { DEFAULT_IMAGE_ADJUST } from '@ll/schemas';
 import { Button, Section, Segmented, Slider, Toggle } from './controls';
 import { CropEditor } from './imageEditor';
@@ -6,6 +7,7 @@ import { useServices } from './services';
 import { useAppStore } from './store';
 
 export function ImagePanel() {
+  const translate = useTranslate();
   const { platform, pipeline } = useServices();
   const image = useAppStore((s) => s.image);
   const studio = useAppStore((s) => s.mode);
@@ -27,13 +29,16 @@ export function ImagePanel() {
   };
 
   return (
-    <Section title="Obrázok">
+    <Section title={translate('Obrázok', 'Picture')}>
       <div className="flex items-center gap-2">
         <Button primary onClick={() => void openImage()} disabled={importing} className="flex-1">
-          {importing ? 'Opening…' : 'Otvoriť obrázok'}
+          {importing ? 'Opening…' : translate('Otvoriť obrázok', 'Open image')}
         </Button>
-        <Button onClick={() => void pipeline.loadDemo()} title="Načítať vstavanú ukážku">
-          Ukážka
+        <Button
+          onClick={() => void pipeline.loadDemo()}
+          title={translate('Načítať vstavanú ukážku', 'Load the built-in sample')}
+        >
+          {translate('Ukážka', 'Sample')}
         </Button>
       </div>
       {image && (
@@ -54,19 +59,19 @@ export function ImagePanel() {
       <div className="grid grid-cols-2 gap-2">
         <Button
           onClick={() => setImage({ rotateQuarter: (adj.rotateQuarter + 3) % 4 })}
-          title="Otočiť o 90° doľava"
+          title={translate('Otočiť o 90° doľava', 'Rotate 90° counter-clockwise')}
         >
           ⟲ 90°
         </Button>
         <Button
           onClick={() => setImage({ rotateQuarter: (adj.rotateQuarter + 1) % 4 })}
-          title="Otočiť o 90° doprava"
+          title={translate('Otočiť o 90° doprava', 'Rotate 90° clockwise')}
         >
           ⟳ 90°
         </Button>
       </div>
       <Slider
-        label="Jemné otočenie"
+        label={translate('Jemné otočenie', 'Fine rotation')}
         value={adj.rotateDeg}
         min={-45}
         max={45}
@@ -75,9 +80,13 @@ export function ImagePanel() {
         onChange={(rotateDeg) => setImage({ rotateDeg })}
       />
       <div className="flex gap-4">
-        <Toggle label="Zrkadliť" checked={adj.mirror} onChange={(mirror) => setImage({ mirror })} />
         <Toggle
-          label="Invertovať"
+          label={translate('Zrkadliť', 'Mirror')}
+          checked={adj.mirror}
+          onChange={(mirror) => setImage({ mirror })}
+        />
+        <Toggle
+          label={translate('Invertovať', 'Invert')}
           checked={adj.invert}
           onChange={(invert) => setImage({ invert })}
         />
@@ -139,7 +148,7 @@ export function ImagePanel() {
         onChange={(smoothingMm) => setImage({ smoothingMm })}
       />
       <Button onClick={() => setImage({ ...DEFAULT_IMAGE_ADJUST, crop: adj.crop })}>
-        Obnoviť tónové úpravy
+        {translate('Obnoviť tónové úpravy', 'Reset tone edits')}
       </Button>
     </Section>
   );

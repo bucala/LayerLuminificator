@@ -4,6 +4,8 @@
 
 ### Added
 
+- App settings with a Slovak/English switch for the main interface and light and dark themes. Both preferences are saved locally.
+
 - Chromaphane studio with a CMYKW backlit preview, a printable calibration wedge, and filament profiles. Exports include multi-material 3MF, per-colour STL ZIP, and a single-extruder approximation with a filament-change schedule.
 - Installable web app with offline engine assets, one local browser project copy, and `.llproj` opening through supported browsers' File Handling API.
 - Android export sharing through the system chooser and optional release AAB signing. Packaging jobs cover Windows MSI and NSIS and Linux AppImage, deb and rpm.

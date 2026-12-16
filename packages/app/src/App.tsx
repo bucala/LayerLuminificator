@@ -1,3 +1,4 @@
+import { setLanguage, useLanguage, useTranslate } from './language';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { EngineClient } from '@ll/engine-client';
 import type { PlatformAdapter } from '@ll/platform';
@@ -22,7 +23,12 @@ export interface AppProps {
 }
 
 export function App({ platform, engine, headerAction }: AppProps) {
+  const translate = useTranslate();
   const pipeline = useMemo(() => new BuildPipeline(engine), [engine]);
+  const language = useLanguage((state) => state.language);
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
   const [sheet, setSheet] = useState<'edit' | 'output' | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -33,7 +39,6 @@ export function App({ platform, engine, headerAction }: AppProps) {
   });
 
   useEffect(() => {
-    document.documentElement.lang = 'sk';
     document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem('ll-appearance', theme);
@@ -87,14 +92,31 @@ export function App({ platform, engine, headerAction }: AppProps) {
           <details className="relative z-20 shrink-0">
             <summary
               className="cursor-pointer rounded px-1 text-sm"
-              title="Nastavenia aplikácie"
-              aria-label="Nastavenia aplikácie"
+              title={translate('Nastavenia aplikácie', 'Application settings')}
+              aria-label={translate('Nastavenia aplikácie', 'Application settings')}
             >
               ⚙
             </summary>
             <div className="absolute right-0 mt-2 w-48 rounded border border-line bg-surface-1 p-3 shadow-lg">
+              <label className="mb-3 block text-sm">
+                {translate('Jazyk', 'Language')}
+                <select
+                  className="mt-1 block w-full rounded border border-line bg-surface-2 p-1"
+                  value={language}
+                  onChange={(event) =>
+                    setLanguage(event.currentTarget.value === 'en' ? 'en' : 'sk')
+                  }
+                >
+                  <option value="sk" lang="sk">
+                    Slovenský
+                  </option>
+                  <option value="en" lang="en">
+                    English
+                  </option>
+                </select>
+              </label>
               <label className="block text-sm">
-                Vzhľad aplikácie
+                {translate('Vzhľad aplikácie', 'Application appearance')}
                 <select
                   className="mt-1 block w-full rounded border border-line bg-surface-2 p-1"
                   value={theme}
@@ -102,8 +124,8 @@ export function App({ platform, engine, headerAction }: AppProps) {
                     setTheme(event.currentTarget.value === 'light' ? 'light' : 'dark')
                   }
                 >
-                  <option value="dark">Tmavý</option>
-                  <option value="light">Svetlý</option>
+                  <option value="dark">{translate('Tmavý', 'Dark')}</option>
+                  <option value="light">{translate('Svetlý', 'Light')}</option>
                 </select>
               </label>
             </div>
@@ -115,7 +137,7 @@ export function App({ platform, engine, headerAction }: AppProps) {
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <aside
             id="edit-controls"
-            aria-label="Nastavenia obrázka a modelu"
+            aria-label={translate('Nastavenia obrázka a modelu', 'Picture and model settings')}
             className={`${sheet === 'edit' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line bg-surface-0 lg:order-1 lg:block lg:max-h-none lg:w-80 lg:border-r`}
           >
             <ImagePanel />
@@ -125,13 +147,13 @@ export function App({ platform, engine, headerAction }: AppProps) {
             <ViewportArea />
           </main>
           <nav
-            aria-label="Ovládanie náhľadu"
+            aria-label={translate('Ovládanie náhľadu', 'Preview controls')}
             className="order-2 flex shrink-0 gap-2 border-t border-line bg-surface-1 px-3 py-1 lg:hidden"
           >
             {(
               [
-                ['edit', 'Úpravy'],
-                ['output', 'Tlač a export'],
+                ['edit', translate('Úpravy', 'Edit')],
+                ['output', translate('Tlač a export', 'Print & export')],
               ] as const
             ).map(([panel, label]) => (
               <button
@@ -148,7 +170,7 @@ export function App({ platform, engine, headerAction }: AppProps) {
           </nav>
           <aside
             id="output-controls"
-            aria-label="Nastavenia projektu a tlače"
+            aria-label={translate('Nastavenia projektu a tlače', 'Project and print settings')}
             className={`${sheet === 'output' ? '' : 'hidden'} order-3 max-h-[48dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-line bg-surface-0 lg:block lg:max-h-none lg:w-80 lg:border-l`}
           >
             <ProjectPanel />
@@ -190,6 +212,7 @@ function ExportSwitch() {
 }
 
 function ViewportArea() {
+  const translate = useTranslate();
   const preview = useAppStore((s) => s.preview);
   const final = useAppStore((s) => s.final);
   const mode = useAppStore((s) => s.renderMode);
@@ -229,10 +252,14 @@ function ViewportArea() {
         <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-xs">
           <ViewportLimit limited={chromaLimited} hasPreview={chromaTier !== null} />
           {finalBusy && (
-            <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">Vytvára sa plná sieť…</div>
+            <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">
+              {translate('Vytvára sa plná sieť…', 'Building full mesh…')}
+            </div>
           )}
           {!finalBusy && previewBusy && (
-            <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">Náhľad…</div>
+            <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">
+              {translate('Náhľad…', 'Preview…')}
+            </div>
           )}
         </div>
       </div>
@@ -258,10 +285,14 @@ function ViewportArea() {
       <div className="pointer-events-none absolute left-3 top-3 space-y-1 text-xs">
         <ViewportLimit limited={limited} hasPreview={tier !== null} />
         {finalBusy && (
-          <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">Vytvára sa plná sieť…</div>
+          <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">
+            {translate('Vytvára sa plná sieť…', 'Building full mesh…')}
+          </div>
         )}
         {!finalBusy && previewBusy && (
-          <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">Náhľad…</div>
+          <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">
+            {translate('Náhľad…', 'Preview…')}
+          </div>
         )}
         {!limited && !final && !finalBusy && preview && (
           <div className="rounded bg-surface-2 px-2 py-1 text-ink-3">
@@ -274,13 +305,17 @@ function ViewportArea() {
 }
 
 function ViewportLimit({ limited, hasPreview }: { limited: boolean; hasPreview: boolean }) {
+  const translate = useTranslate();
   return (
     <div role="status" className="empty:absolute">
       {limited && (
         <div className="rounded bg-surface-2 px-2 py-1 text-ink-2">
           {hasPreview
-            ? 'Hrubý náhľad · export v plnom rozlíšení'
-            : 'Sieť je príliš veľká na zobrazenie'}
+            ? translate(
+                'Hrubý náhľad · export v plnom rozlíšení',
+                'Coarse preview · full detail for export',
+              )
+            : translate('Sieť je príliš veľká na zobrazenie', 'Mesh too large to display')}
         </div>
       )}
     </div>

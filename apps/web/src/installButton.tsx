@@ -1,3 +1,4 @@
+import { useTranslate } from '@ll/app';
 import { useEffect, useState } from 'react';
 
 interface InstallPromptEvent extends Event {
@@ -5,6 +6,7 @@ interface InstallPromptEvent extends Event {
 }
 
 export function InstallButton() {
+  const translate = useTranslate();
   const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -42,7 +44,7 @@ export function InstallButton() {
         void deferred.prompt().catch(() => setFailed(true));
       }}
     >
-      Nainštalovať aplikáciu
+      {translate('Nainštalovať aplikáciu', 'Install app')}
     </button>
   );
 }

@@ -26,6 +26,8 @@ mesh worker by default, or up to two when the browser reports at least
 
 **Large models:** above three million triangles, the viewer uses a coarse mesh if one fits. Export still uses the full mesh. This limits display complexity, not build memory.
 
+**App settings:** open the gear icon to choose **Slovenský** or **English** and a light or dark theme. Both choices are saved locally. The language setting covers the main interface; some help text, error details, and export notes are not yet available in both languages.
+
 **Status:** The core lithophane and chromaphane workflows are implemented. Windows debug installers were built locally, and Android sharing was tested in an emulator. Linux packaging, production signing, and physical print validation are still pending. Phase 6 has started with keyboard access and large-model previews; the [roadmap](docs/ARCHITECTURE.md#4-phased-development-roadmap) lists the remaining work.
 
 ## Repository layout

@@ -1,3 +1,4 @@
+import { useTranslate } from './language';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ManifoldSpikeResult } from '@ll/schemas';
@@ -33,15 +34,22 @@ function Row({
 const yesNo = (v: boolean) => (v ? 'yes' : 'no');
 
 export function DiagnosticsPanel() {
+  const translate = useTranslate();
   const d = useAppStore((s) => s.diagnostics);
   const stats = useAppStore((s) => s.viewportStats);
   const { engine } = useServices();
   return (
     <Section title="Prostredie">
       <dl className="space-y-1.5 text-xs">
-        <Row label="Výpočtové jadro" value={d ? `v${d.engineVersion}` : '…'} />
-        <Row label="Pracovníci" value={engine.poolSize} />
-        <Row label="Vlákna procesora" value={d?.hardwareConcurrency ?? '…'} />
+        <Row
+          label={translate('Výpočtové jadro', 'Engine')}
+          value={d ? `v${d.engineVersion}` : '…'}
+        />
+        <Row label={translate('Pracovníci', 'Workers')} value={engine.poolSize} />
+        <Row
+          label={translate('Vlákna procesora', 'CPU threads')}
+          value={d?.hardwareConcurrency ?? '…'}
+        />
         <Row
           label="Cross-origin isolated"
           value={d ? yesNo(d.crossOriginIsolated) : '…'}
@@ -62,7 +70,7 @@ export function DiagnosticsPanel() {
           }
         />
         <Row
-          label="Snímková frekvencia"
+          label={translate('Snímková frekvencia', 'Frame rate')}
           value={stats ? `${stats.fps.toFixed(0)} fps (${stats.frameMs.toFixed(1)} ms)` : '…'}
         />
       </dl>
@@ -71,6 +79,7 @@ export function DiagnosticsPanel() {
 }
 
 export function SpikePanel() {
+  const translate = useTranslate();
   const { engine } = useServices();
   const [spike, setSpike] = useState<ManifoldSpikeResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -90,7 +99,9 @@ export function SpikePanel() {
   return (
     <Section title="Test Manifold">
       <button onClick={run} disabled={running} className="text-xs text-accent hover:underline">
-        {running ? 'Prebieha…' : 'Spustiť test operácií'}
+        {running
+          ? translate('Prebieha…', 'Running…')
+          : translate('Spustiť test operácií', 'Run boolean spike')}
       </button>
       <dl className="space-y-1.5 text-xs">
         {spike &&

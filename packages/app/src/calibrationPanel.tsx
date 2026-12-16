@@ -1,3 +1,4 @@
+import { useTranslate } from './language';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHROMA_CHANNELS, type ChromaChannel } from '@ll/schemas';
 import {
@@ -31,6 +32,7 @@ const IMAGE_FILTER = {
 
 /** Step-wedge calibration: export, print, photograph, fit absorption. */
 export function CalibrationPanel() {
+  const translate = useTranslate();
   const { platform, pipeline } = useServices();
   const chroma = useAppStore((s) => s.chroma);
   const exporting = useAppStore((s) => s.exporting);
@@ -152,11 +154,16 @@ export function CalibrationPanel() {
       });
       return { ...p, filaments };
     });
-    set({ notice: 'Kalibrované hodnoty absorpcie boli použité pre C, M, Y a K.' });
+    set({
+      notice: translate(
+        'Kalibrované hodnoty absorpcie boli použité pre C, M, Y a K.',
+        'Applied the calibrated absorption values to C, M, Y and K.',
+      ),
+    });
   };
 
   return (
-    <Section title="Sprievodca kalibráciou">
+    <Section title={translate('Sprievodca kalibráciou', 'Calibration wizard')}>
       <p className="text-xs leading-relaxed text-ink-3">
         Print the step wedge (steps of {WEDGE_STEPS.join(', ')} layers at{' '}
         {chroma.layerHeightMm.toFixed(2)} mm, face-down, one multi-material print), photograph it on
@@ -175,10 +182,12 @@ export function CalibrationPanel() {
           disabled={exporting}
           className="flex-1"
         >
-          STL ZIP kalibračného klinu
+          {translate('STL ZIP kalibračného klinu', 'Wedge STL ZIP')}
         </Button>
       </div>
-      <Button onClick={() => void importPhoto()}>Importovať fotku klinu…</Button>
+      <Button onClick={() => void importPhoto()}>
+        {translate('Importovať fotku klinu…', 'Import wedge photo…')}
+      </Button>
       {photoSize && (
         <>
           <canvas
@@ -210,7 +219,10 @@ export function CalibrationPanel() {
             }}
           />
           <p className="text-xs text-ink-3">
-            Označ celý klin obdĺžnikom. Azúrový riadok má byť hore, stupne zľava doprava.
+            {translate(
+              'Označ celý klin obdĺžnikom. Azúrový riadok má byť hore, stupne zľava doprava.',
+              'Drag a rectangle around the whole wedge (cyan row on top, steps left to right).',
+            )}
           </p>
         </>
       )}
@@ -228,7 +240,7 @@ export function CalibrationPanel() {
             ))}
           </dl>
           <Button primary onClick={apply}>
-            Použiť kalibráciu
+            {translate('Použiť kalibráciu', 'Apply calibration')}
           </Button>
         </>
       )}

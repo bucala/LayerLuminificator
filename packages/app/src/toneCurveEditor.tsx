@@ -1,3 +1,4 @@
+import { useTranslate } from './language';
 import { useMemo, useRef, useState } from 'react';
 import { type CurvePoint, IDENTITY_CURVE, normalizeCurve, sampleCurve } from './toneCurve';
 
@@ -19,6 +20,7 @@ export function ToneCurveEditor({
   curve: CurvePoint[];
   onChange: (curve: CurvePoint[]) => void;
 }) {
+  const translate = useTranslate();
   const svg = useRef<SVGSVGElement>(null);
   const points = curve.length >= 2 ? curve : IDENTITY_CURVE;
   const [drag, setDrag] = useState<number | null>(null);
@@ -102,14 +104,14 @@ export function ToneCurveEditor({
   return (
     <div>
       <div className="mb-1 flex items-baseline justify-between text-xs">
-        <span className="text-ink-2">Tónová krivka</span>
+        <span className="text-ink-2">{translate('Tónová krivka', 'Tone curve')}</span>
         <button
           type="button"
           className="text-ink-3 hover:text-ink-1 disabled:opacity-40"
           disabled={curve.length === 0}
           onClick={() => onChange([])}
         >
-          Obnoviť
+          {translate('Obnoviť', 'Reset')}
         </button>
       </div>
       <svg

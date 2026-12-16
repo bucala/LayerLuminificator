@@ -1,3 +1,4 @@
+import { useTranslate } from './language';
 import { currentChromaFinal, useAppStore } from './store';
 import { useServices } from './services';
 import { slicerHints } from './hints';
@@ -15,11 +16,12 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export function LightPanel() {
+  const translate = useTranslate();
   const light = useAppStore((s) => s.light);
   const renderMode = useAppStore((s) => s.renderMode);
   const set = useAppStore((s) => s.set);
   return (
-    <Section title="Náhľad podsvietenia">
+    <Section title={translate('Náhľad podsvietenia', 'Backlight preview')}>
       <Slider
         label="Teplota svetla"
         value={light.cct}
@@ -48,6 +50,7 @@ export function LightPanel() {
 }
 
 export function ExportPanel() {
+  const translate = useTranslate();
   const { platform, pipeline } = useServices();
   const preview = useAppStore((s) => s.preview);
   const final = useAppStore((s) => s.final);
@@ -74,7 +77,7 @@ export function ExportPanel() {
     <Section title="Export">
       <dl className="space-y-1.5">
         <Row
-          label="Sieť náhľadu"
+          label={translate('Sieť náhľadu', 'Preview mesh')}
           value={
             preview
               ? `${preview.result.triangleCount.toLocaleString()} tris · ${ms(preview.roundTripMs)}`
@@ -84,7 +87,7 @@ export function ExportPanel() {
           }
         />
         <Row
-          label="Plná sieť"
+          label={translate('Plná sieť', 'Full mesh')}
           value={
             final
               ? `${final.result.triangleCount.toLocaleString()} tris · ${ms(final.roundTripMs)}`
@@ -98,7 +101,7 @@ export function ExportPanel() {
         {final && (
           <>
             <Row
-              label="Výpočet (obrázok · sieť)"
+              label={translate('Výpočet (obrázok · sieť)', 'Build (image · mesh)')}
               value={`${ms(final.result.timings.imageMs)} · ${ms(final.result.timings.meshMs)}`}
             />
             <Row
@@ -127,12 +130,15 @@ export function ExportPanel() {
         )}
       </dl>
       <Toggle
-        label="Automaticky spresniť po úpravách"
+        label={translate(
+          'Automaticky spresniť po úpravách',
+          'Refine automatically when edits settle',
+        )}
         checked={autoRefine}
         onChange={(on) => set({ autoRefine: on })}
       />
       <Segmented
-        label="Formát súboru"
+        label={translate('Formát súboru', 'File format')}
         options={[
           { value: '3mf', label: '3MF', title: 'Compact, millimetre units; all current slicers' },
           { value: 'stl', label: 'STL', title: 'Binary STL; works everywhere' },
@@ -142,7 +148,7 @@ export function ExportPanel() {
       />
       <div className="flex gap-2">
         <Button onClick={() => void pipeline.refine()} disabled={finalBusy} className="flex-1">
-          {finalBusy ? 'Refining…' : 'Spresniť teraz'}
+          {finalBusy ? 'Refining…' : translate('Spresniť teraz', 'Refine now')}
         </Button>
         <Button
           primary
@@ -150,7 +156,7 @@ export function ExportPanel() {
           disabled={exporting || finalBusy}
           className="flex-1"
         >
-          {exporting ? 'Exportuje sa…' : exportLabel}
+          {exporting ? translate('Exportuje sa…', 'Exporting…') : exportLabel}
         </Button>
       </div>
       {platform.shareFile && (
@@ -182,18 +188,21 @@ export function ExportPanel() {
 }
 
 export function ViewModePanel() {
+  const translate = useTranslate();
   const mode = useAppStore((s) => s.renderMode);
   const studio = useAppStore((s) => s.mode);
   const set = useAppStore((s) => s.set);
   return (
     <Segmented
-      label="Zobrazenie náhľadu"
+      label={translate('Zobrazenie náhľadu', 'Preview display')}
       hideLabel
       options={[
         { value: 'backlight', label: 'Podsvit', title: 'Simulated LED behind the print' },
-        { value: 'shaded', label: 'Tieňovanie' },
-        ...(studio === 'mono' ? [{ value: 'heatmap' as const, label: 'Hrúbka' }] : []),
-        { value: 'wireframe', label: 'Drôty' },
+        { value: 'shaded', label: translate('Tieňovanie', 'Shaded') },
+        ...(studio === 'mono'
+          ? [{ value: 'heatmap' as const, label: translate('Hrúbka', 'Thickness') }]
+          : []),
+        { value: 'wireframe', label: translate('Drôty', 'Wire') },
       ]}
       value={studio === 'chroma' && mode === 'heatmap' ? 'shaded' : mode}
       onChange={(renderMode) => set({ renderMode })}
@@ -202,6 +211,7 @@ export function ViewModePanel() {
 }
 
 export function ChromaExportPanel() {
+  const translate = useTranslate();
   const { platform, pipeline } = useServices();
   const preview = useAppStore((s) => s.chromaPreview);
   const final = useAppStore(currentChromaFinal);
@@ -222,7 +232,7 @@ export function ChromaExportPanel() {
     <Section title="Export">
       <dl className="space-y-1.5">
         <Row
-          label="Telesá náhľadu"
+          label={translate('Telesá náhľadu', 'Preview bodies')}
           value={
             preview
               ? `${totalTris(preview).toLocaleString()} tris · ${ms(preview.roundTripMs)}`
@@ -232,7 +242,7 @@ export function ChromaExportPanel() {
           }
         />
         <Row
-          label="Plné telesá"
+          label={translate('Plné telesá', 'Full bodies')}
           value={
             final
               ? `${totalTris(final).toLocaleString()} tris · ${ms(final.roundTripMs)}`
@@ -246,7 +256,7 @@ export function ChromaExportPanel() {
         {final && (
           <>
             <Row
-              label="Výpočet (obrázok · farby · sieť)"
+              label={translate('Výpočet (obrázok · farby · sieť)', 'Build (image · solve · mesh)')}
               value={`${ms(final.result.timings.imageMs)} · ${ms(final.result.timings.solveMs)} · ${ms(final.result.timings.meshMs)}`}
             />
             {final.result.bodies.map((b) => (
@@ -268,7 +278,10 @@ export function ChromaExportPanel() {
         )}
       </dl>
       <Toggle
-        label="Automaticky spresniť po úpravách"
+        label={translate(
+          'Automaticky spresniť po úpravách',
+          'Refine automatically when edits settle',
+        )}
         checked={autoRefine}
         onChange={(on) => set({ autoRefine: on })}
       />
@@ -296,7 +309,7 @@ export function ChromaExportPanel() {
           disabled={finalBusy}
           className="flex-1"
         >
-          {finalBusy ? 'Refining…' : 'Spresniť teraz'}
+          {finalBusy ? 'Refining…' : translate('Spresniť teraz', 'Refine now')}
         </Button>
         <Button
           primary
@@ -304,7 +317,7 @@ export function ChromaExportPanel() {
           disabled={exporting || finalBusy}
           className="flex-1"
         >
-          {exporting ? 'Exportuje sa…' : 'Export 3MF'}
+          {exporting ? translate('Exportuje sa…', 'Exporting…') : 'Export 3MF'}
         </Button>
       </div>
       <Button
@@ -321,14 +334,14 @@ export function ChromaExportPanel() {
             disabled={exporting || finalBusy}
             className="flex-1"
           >
-            Zdieľať 3MF
+            {translate('Zdieľať 3MF', 'Share 3MF')}
           </Button>
           <Button
             onClick={() => void pipeline.exportChroma(platform, 'stl', true)}
             disabled={exporting || finalBusy}
             className="flex-1"
           >
-            Zdieľať STL ZIP
+            {translate('Zdieľať STL ZIP', 'Share STL ZIP')}
           </Button>
         </div>
       )}
@@ -337,7 +350,7 @@ export function ChromaExportPanel() {
         disabled={exporting || finalBusy}
         title="One relief STL and manual filament changes"
       >
-        Exportovať ZIP pre jeden extrudér
+        {translate('Exportovať ZIP pre jeden extrudér', 'Export single-extruder ZIP')}
       </Button>
       <Notice error={error} notice={notice} />
       <p className="text-xs leading-relaxed text-ink-3">
