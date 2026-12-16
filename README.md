@@ -1,5 +1,7 @@
 # LayerLuminificator
 
+[![CI](https://github.com/bucala/LayerLuminificator/actions/workflows/ci.yml/badge.svg)](https://github.com/bucala/LayerLuminificator/actions/workflows/ci.yml)
+
 Offline, cross-platform app for turning 2D images into watertight, 3D-printable lithophanes and chromaphanes (CMYK filament paintings). Targets Windows, Linux, Android and Web/PWA from one codebase.
 
 - Architecture and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
