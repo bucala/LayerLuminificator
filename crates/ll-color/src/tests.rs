@@ -178,7 +178,10 @@ fn default_picture_solves_and_meshes_end_to_end() {
     let picture = prepare_chroma(&rgba, 16, 12, &p).unwrap();
     let lattice = solve_chroma(picture, &p);
     assert_eq!((lattice.grid.width, lattice.grid.height), (250, 187));
-    for (plane, max) in lattice.layers.chunks_exact(250 * 187).zip(p.layer_limits()) {
+    let (planes, remainder) = lattice.layers.as_chunks::<{ 250 * 187 }>();
+    assert!(remainder.is_empty());
+    assert_eq!(planes.len(), p.layer_limits().len());
+    for (plane, max) in planes.iter().zip(p.layer_limits()) {
         assert!(plane.iter().all(|&v| v <= max));
     }
     let (bodies, white) = mesh_chroma(&lattice, &p).unwrap();

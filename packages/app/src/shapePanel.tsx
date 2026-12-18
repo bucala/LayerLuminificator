@@ -79,14 +79,14 @@ export function ShapePanel() {
     update((p) => (p.shape.kind === 'lightBox' ? { ...p, shape: { ...p.shape, ...patch } } : p));
 
   return (
-    <Section title="Tvar">
+    <Section title={translate('Tvar', 'Shape')}>
       <Segmented
-        label="Tvar"
+        label={translate('Tvar', 'Shape')}
         hideLabel
         options={[
           { value: 'flat', label: translate('Plochý', 'Flat') },
           { value: 'curved', label: translate('Zakrivený', 'Curved') },
-          { value: 'lampshade', label: 'Tienidlo' },
+          { value: 'lampshade', label: translate('Tienidlo', 'Lampshade') },
           { value: 'nightLight', label: translate('Nočné svetlo', 'Night light') },
           { value: 'lightBox', label: translate('Svetelný box', 'Light box') },
           { value: 'sphere', label: translate('Guľa', 'Sphere') },
@@ -97,7 +97,7 @@ export function ShapePanel() {
       {sphere && (
         <>
           <Slider
-            label="Priemer gule"
+            label={translate('Priemer gule', 'Sphere diameter')}
             value={sphere.diameterMm}
             min={40}
             max={250}
@@ -156,7 +156,7 @@ export function ShapePanel() {
           />
           {sphere.collar.kind === 'puck' && (
             <Slider
-              label="Priemer LED svetla"
+              label={translate('Priemer LED svetla', 'LED light diameter')}
               value={sphere.collar.diameterMm}
               min={30}
               max={120}
@@ -259,7 +259,7 @@ export function ShapePanel() {
           options={[
             {
               value: 'upright',
-              label: 'Zvislo',
+              label: translate('Zvislo', 'Upright'),
               title: translate('Odporúčané: najlepšie detaily', 'Recommended: best detail'),
             },
             { value: 'lying', label: translate('Ležato', 'Lying') },
@@ -333,7 +333,7 @@ export function ShapePanel() {
       {box && (
         <>
           <Segmented
-            label="Kryt"
+            label={translate('Kryt', 'Housing')}
             options={[
               {
                 value: 5,
@@ -432,7 +432,7 @@ export function ShapePanel() {
       {!shade && !box && !sphere && !cutout && (
         <>
           <Segmented
-            label="Otvory na zavesenie"
+            label={translate('Otvory na zavesenie', 'Hanging holes')}
             options={[
               { value: 0, label: translate('Žiadne', 'None') },
               { value: 1, label: '1' },
@@ -443,7 +443,7 @@ export function ShapePanel() {
           />
           {params.holes.count > 0 && (
             <Slider
-              label="Priemer otvoru"
+              label={translate('Priemer otvoru', 'Hole diameter')}
               value={params.holes.diameterMm}
               min={2}
               max={8}
@@ -455,7 +455,7 @@ export function ShapePanel() {
             />
           )}
           <Slider
-            label="Podstavec"
+            label={translate('Podstavec', 'Stand base')}
             value={params.base.heightMm}
             min={0}
             max={15}

@@ -41,10 +41,10 @@ export function OutlinePanel() {
   const options: Array<{ value: OutlineKind; label: string; title?: string }> = [
     { value: 'rect', label: translate('Obdĺžnik', 'Rectangle') },
     { value: 'ellipse', label: translate('Ovál', 'Oval') },
-    { value: 'heart', label: 'Srdce' },
+    { value: 'heart', label: translate('Srdce', 'Heart') },
     {
       value: 'luminance',
-      label: 'Silueta',
+      label: translate('Silueta', 'Silhouette'),
       title: translate('Vytvoriť obrys podľa jasu obrázka', 'Trace the picture by brightness'),
     },
   ];
@@ -60,9 +60,9 @@ export function OutlinePanel() {
   }
 
   return (
-    <Section title="Obrys">
+    <Section title={translate('Obrys', 'Outline')}>
       <Segmented
-        label="Obrys"
+        label={translate('Obrys', 'Outline')}
         hideLabel
         options={options}
         value={outline.kind}
@@ -71,7 +71,7 @@ export function OutlinePanel() {
       {outline.kind === 'luminance' && (
         <>
           <Slider
-            label="Prah jasu"
+            label={translate('Prah jasu', 'Brightness threshold')}
             value={outline.threshold}
             min={0.02}
             max={0.98}
@@ -102,7 +102,7 @@ export function OutlinePanel() {
       )}
       {(outline.kind === 'luminance' || outline.kind === 'alpha') && (
         <Slider
-          label="Vyhladenie obrysu"
+          label={translate('Vyhladenie obrysu', 'Outline smoothing')}
           value={outline.smoothingMm}
           min={0}
           max={3}
